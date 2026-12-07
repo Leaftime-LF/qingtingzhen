@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" role="img" aria-label="虚构门牌号12">
+  <rect width="640" height="300" fill="#eef2ee"/>
+  <rect x="172" y="90" width="296" height="120" rx="4" fill="#f7f4ee" stroke="#6f6a61" stroke-width="2"/>
+  <text x="320" y="170" text-anchor="middle" font-family="SimHei, sans-serif" font-size="64" font-weight="bold" fill="#222">12</text>
+  <!-- 轻微马赛克 -->
+  <g opacity="0.16">
+    <rect x="205" y="115" width="16" height="16" fill="#fff"/><rect x="223" y="115" width="16" height="16" fill="#000"/>
+    <rect x="241" y="115" width="16" height="16" fill="#fff"/><rect x="259" y="115" width="16" height="16" fill="#000"/>
+    <rect x="277" y="115" width="16" height="16" fill="#fff"/><rect x="295" y="115" width="16" height="16" fill="#000"/>
+    <rect x="313" y="115" width="16" height="16" fill="#fff"/><rect x="331" y="115" width="16" height="16" fill="#000"/>
+    <rect x="349" y="115" width="16" height="16" fill="#fff"/><rect x="367" y="115" width="16" height="16" fill="#000"/>
+    <rect x="385" y="115" width="16" height="16" fill="#fff"/><rect x="403" y="115" width="16" height="16" fill="#000"/>
+    <rect x="205" y="133" width="16" height="16" fill="#000"/><rect x="223" y="133" width="16" height="16" fill="#fff"/>
+    <rect x="241" y="133" width="16" height="16" fill="#000"/><rect x="259" y="133" width="16" height="16" fill="#fff"/>
+    <rect x="277" y="133" width="16" height="16" fill="#000"/><rect x="295" y="133" width="16" height="16" fill="#fff"/>
+    <rect x="313" y="133" width="16" height="16" fill="#000"/><rect x="331" y="133" width="16" height="16" fill="#fff"/>
+    <rect x="349" y="133" width="16" height="16" fill="#000"/><rect x="367" y="133" width="16" height="16" fill="#fff"/>
+    <rect x="385" y="133" width="16" height="16" fill="#000"/><rect x="403" y="133" width="16" height="16" fill="#fff"/>
+  </g>
+</svg>

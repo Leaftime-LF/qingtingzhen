@@ -1,0 +1,11 @@
+{
+  "name": "青汀镇 · 时光回廊"
+  "short_name": "青汀镇"
+  "start_url": "./index.html"
+  "scope": "./"
+  "display": "standalone"
+  "orientation": "portrait"
+  "background_color": "#e8f5e9"
+  "theme_color": "#2f6b3f"
+  "lang": "zh-CN"
+}

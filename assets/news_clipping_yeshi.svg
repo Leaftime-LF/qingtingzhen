@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="440" viewBox="0 0 760 440" role="img" aria-label="青汀日报剪报：网络档案整理志愿者招募，署名叶时">
+  <defs>
+    <filter id="sh" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="1" dy="2" stdDeviation="2" flood-color="#6b5c45" flood-opacity="0.35"/>
+    </filter>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f7f0df"/>
+      <stop offset="1" stop-color="#e5d7b8"/>
+    </linearGradient>
+  </defs>
+  <rect x="14" y="14" width="732" height="412" fill="#b9a884" opacity="0.25"/>
+  <rect x="8" y="8" width="744" height="424" rx="2" fill="url(#paper)" stroke="#9d8b68" filter="url(#sh)"/>
+  <g opacity="0.14" stroke="#8a7a5c" stroke-width="0.5"><path d="M8 64 H752 M8 170 H752 M8 300 H752"/><path d="M400 40 V424"/></g>
+
+  <text x="380" y="40" text-anchor="middle" font-family="SimSun, serif" font-size="28" font-weight="bold" letter-spacing="8" fill="#17130c">青汀日报</text>
+  <text x="30" y="58" font-family="SimSun, serif" font-size="11" fill="#5a4d38">第七版 · 本地</text>
+  <text x="730" y="58" text-anchor="end" font-family="SimSun, serif" font-size="11" fill="#5a4d38">2024-03-31</text>
+  <line x1="30" y1="66" x2="730" y2="66" stroke="#17130c" stroke-width="2"/>
+
+  <text x="30" y="104" font-family="SimHei, sans-serif" font-size="24" font-weight="bold" fill="#111">社区公告：网络档案整理志愿者招募</text>
+  <g font-family="SimSun, serif" font-size="13" fill="#18140e">
+    <text x="30" y="140">本镇时光回廊项目招募志愿者，整理旧贴吧、旧照片、旧记事本</text>
+    <text x="30" y="162">志愿者负责保存旧时代网页质感，复核线索出处，不改动原始记录</text>
+
+    <text x="30" y="205" font-weight="bold">招募对象</text>
+    <text x="30" y="226">熟悉旧论坛、相册、记事本整理，愿意保护隐私，能离线保存副本</text>
+
+    <text x="30" y="262" font-weight="bold">工作内容</text>
+    <text x="30" y="283">整理贴吧楼层、日记、截图、剪报；标注时间；区分虚构档案与真实信息</text>
+
+    <text x="30" y="325" font-weight="bold">联系署名：叶时</text>
+    <text x="30" y="348">剪报上贴着旧照片，边角写着“叶时”</text>
+    <text x="30" y="388" font-size="11" fill="#5a4d38">本报讯 · 青汀镇报道</text>
+  </g>
+</svg>

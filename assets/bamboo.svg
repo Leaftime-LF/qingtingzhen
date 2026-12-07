@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="420" viewBox="0 0 160 420" role="img" aria-label="竹子">
+  <g fill="none" stroke="#4f9b66" stroke-linecap="round">
+    <path d="M42 420 C38 352 46 290 40 224 C36 168 44 112 38 54" stroke-width="12" opacity="0.72"/>
+    <path d="M42 420 C38 352 46 290 40 224 C36 168 44 112 38 54" stroke="#c9efd3" stroke-width="3" opacity="0.65"/>
+    <path d="M112 420 C116 348 104 286 110 222 C116 166 106 108 114 48" stroke-width="11" opacity="0.68"/>
+    <path d="M112 420 C116 348 104 286 110 222 C116 166 106 108 114 48" stroke="#d5f3dc" stroke-width="3" opacity="0.62"/>
+  </g>
+  <!-- 竹节 -->
+  <g stroke="#2f6b3f" stroke-width="2" opacity="0.75">
+    <path d="M30 356 L55 352"/><path d="M30 292 L55 288"/><path d="M31 226 L55 222"/><path d="M32 166 L55 162"/><path d="M33 108 L55 104"/>
+    <path d="M101 348 L124 352"/><path d="M100 286 L123 290"/><path d="M101 222 L124 226"/><path d="M102 166 L124 170"/><path d="M103 108 L125 112"/>
+  </g>
+  <!-- 竹叶 -->
+  <g fill="#62b578" opacity="0.78">
+    <path d="M40 224 C78 204 106 214 126 246 C96 246 58 242 40 224Z"/>
+    <path d="M38 168 C4 150 2 126 24 108 C34 144 42 164 38 168Z"/>
+    <path d="M112 222 C82 198 54 202 30 226 C58 238 92 238 112 222Z"/>
+    <path d="M114 168 C154 152 158 124 138 104 C124 140 116 160 114 168Z"/>
+    <path d="M40 108 C70 82 102 88 118 116 C90 126 58 124 40 108Z"/>
+  </g>
+</svg>

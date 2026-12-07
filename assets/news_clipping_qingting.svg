@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="480" viewBox="0 0 760 480" role="img" aria-label="青汀日报剪报：镇中排名公示与云璟科技招聘问题">
+  <defs>
+    <filter id="paperShadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="1" dy="2" stdDeviation="2" flood-color="#6b5c45" flood-opacity="0.35"/>
+    </filter>
+    <filter id="ink">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="1" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.04 0"/>
+      <feBlend in="SourceGraphic" in2="n" mode="multiply"/>
+    </filter>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f7f0df"/>
+      <stop offset="0.55" stop-color="#efe3c8"/>
+      <stop offset="1" stop-color="#e5d7b8"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="14" y="14" width="732" height="452" fill="#b9a884" opacity="0.25"/>
+  <rect x="8" y="8" width="744" height="464" rx="2" fill="url(#paper)" stroke="#9d8b68" stroke-width="1" filter="url(#paperShadow)"/>
+
+  <!-- 纸纹 -->
+  <g opacity="0.16" stroke="#8a7a5c" stroke-width="0.5">
+    <path d="M8 70 H752 M8 178 H752 M8 292 H752 M8 390 H752"/>
+    <path d="M255 42 V456 M505 42 V456"/>
+  </g>
+
+  <!-- 报头 -->
+  <text x="30" y="36" font-family="SimSun, serif" font-size="11" fill="#5a4d38">第七版 · 本地</text>
+  <text x="730" y="36" text-anchor="end" font-family="SimSun, serif" font-size="11" fill="#5a4d38">2024-03-31</text>
+  <text x="380" y="42" text-anchor="middle" font-family="SimSun, serif" font-size="30" font-weight="bold" letter-spacing="8" fill="#17130c">青汀日报</text>
+  <text x="380" y="60" text-anchor="middle" font-family="SimSun, serif" font-size="10" fill="#5a4d38">QINGTING DAILY · 创刊 1998</text>
+  <line x1="30" y1="68" x2="730" y2="68" stroke="#17130c" stroke-width="2"/>
+  <line x1="30" y1="72" x2="730" y2="72" stroke="#17130c" stroke-width="0.6"/>
+
+  <!-- 标题 -->
+  <text x="30" y="108" font-family="SimHei, sans-serif" font-size="26" font-weight="bold" fill="#111">镇中排名公示，“脸面”工程再掀讨论</text>
+  <text x="30" y="132" font-family="SimSun, serif" font-size="12" fill="#4a4030">本报讯　青汀镇第一中学公示年级排名，部分家长称“学校要看脸面”，也有人质疑压力下学生身心负担</text>
+
+  <!-- 正文三栏 -->
+  <g font-family="SimSun, serif" font-size="12.5" fill="#18140e" filter="url(#ink)">
+    <text x="30" y="170" font-weight="bold">学校回应称排名仅作内部参考</text>
+    <text x="30" y="190">教育处表示，排名公示用于</text>
+    <text x="30" y="208">督促学习，不代表对学生个</text>
+    <text x="30" y="226">人价值的评价，家长群流传</text>
+    <text x="30" y="244">截图，称“考上好学校，工</text>
+    <text x="30" y="262">作才稳定”“结婚要趁早”</text>
+    <text x="30" y="280">有家长认为，学校与家庭</text>
+    <text x="30" y="298">都在给孩子加压</text>
+    <text x="30" y="332" font-size="11" fill="#4a4030">（本报记者 · 青汀镇报道）</text>
+
+    <text x="273" y="170" font-weight="bold">企业招聘措辞引质疑</text>
+    <text x="273" y="190">某企业招聘海报写“自愿</text>
+    <text x="273" y="208">加班”，网友质疑，广告</text>
+    <text x="273" y="226">其余措辞包括“充满活力</text>
+    <text x="273" y="244">的团队”“弹性工作”“拥</text>
+    <text x="273" y="262">抱变化”，底部小字载明</text>
+    <text x="273" y="280">试用期不享受部分福利</text>
+    <text x="273" y="302">招聘单位标注云璟科技</text>
+
+    <text x="523" y="170" font-weight="bold">网友议论与回应</text>
+    <text x="523" y="190">网友称孩子在校园与网络</text>
+    <text x="523" y="208">同时承压，希望减少无谓</text>
+    <text x="523" y="226">比较，也有人说“别想太</text>
+    <text x="523" y="244">多”“大家都这样”，吧务</text>
+    <text x="523" y="262">提醒勿人肉、勿传未证实</text>
+    <text x="523" y="280">截图</text>
+  </g>
+
+  <!-- 被剪下的边与剪报痕迹 -->
+  <path d="M8 8 L24 4 L18 14 L34 16 L28 24 L44 20 L48 30" fill="none" stroke="#8a7a5c" stroke-width="0.7" opacity="0.6"/>
+  <path d="M752 452 L736 456 L742 466 L726 464 L732 474 L716 470 L712 478" fill="none" stroke="#8a7a5c" stroke-width="0.7" opacity="0.6"/>
+</svg>
