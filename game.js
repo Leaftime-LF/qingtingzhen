@@ -66,6 +66,7 @@ const ACHIEVEMENTS = {
   diary:    {name:'翻开日记', desc:'读到周宁的私人记录'},
   keyword:  {name:'雾里的灯', desc:'用关键词打开了隐藏页'},
   caesar:   {name:'MIST', desc:'解开了 MIST 谜题'},
+  birthday: {name:'生日祝福', desc:'输入生日 / birthday / Birthday, 打开叶时与析雨生贺彩蛋'},
   time:     {name:'三点三十三', desc:'改动时钟，在 03:33 见到了它'},
   qr:       {name:'二维之门', desc:'用二维码带走了一串字'},
   notepad:  {name:'看不见的字', desc:'在记事本里找到隐藏内容并粘回'},
@@ -260,6 +261,7 @@ function render(){
     case 'truth': html = screenTruth(); break
     case 'final': html = screenFinal(); break
     case 'ending': html = screenEnding(); break
+    case 'birthday': html = screenBirthday(); break
     case 'secret': html = screenSecretYeshi(); break
     case 'achievements': html = screenAchievements(); break
     default: html = screenTitle()
@@ -873,16 +875,15 @@ function screenFinal(){
 
 /* ---------------- 结局 ---------------- */
 const ENDINGS = {
-  good:   {name:'好结局', ach:'end_good',   grade:'A', title:'把手伸过去',
-           body:'你把周宁带回家，也把证据交到了可信的人手里，家庭的沉默开始松动，学校开始处理谣言，网上的匿名攻击被追溯，压抑没有瞬间消失，但有人终于愿意停止“别想太多”，你们一起把那扇窗关上'},
-  normal: {name:'一般结局', ach:'end_normal', grade:'B', title:'合上档案',
-           body:'你找回了周宁，事情暂时平息，但有些截图删不干净，有些话已经伤过人，家庭与学校的旧习没有完全改变，你合上档案，生活继续，只是比之前更谨慎'},
-  bad:    {name:'坏结局', ach:'end_bad',    grade:'D', title:'留下空位',
-           body:'你选择不再看，或者证据来得太晚，假通告被信以为真，谣言继续流动，压力回到周宁身上，桌面上那盏灯灭了，空位还在，系统仍在记录'},
-  fake:   {name:'假结局', ach:'end_fake',  grade:'C', title:'温暖的假象',
-           body:'屏幕亮起温暖的字：周宁回来了，家人团圆，事项结束，满屏掌声，然后——记忆覆盖完成'},
-  true:   {name:'真结局', ach:'end_true',  grade:'S', title:'看见整张网',
-           body:'你把散落的痕迹拼成整张网：家庭留话、校园霸凌、网络霸凌、社会压力，你看见周宁的痛苦是真的，你把她带回来，公开真相，停止传播，修复能修复的，你也看见，自己曾身处其中，雾散了，但伤痕仍在，愿意被看见'}
+  good:   {name:'好结局', ach:'end_good',   grade:'A', title:'自由飞翔',
+           body:'你一直担心着她，也绝对不会置之不理\n不过你忽然发现，从某处吹来了风，吹来了蓝色的花\n你顺着蓝花的轨迹，看到了她，周宁，那个跟你关系密切的人\n“你不是失踪了吗？”你发出了声，瞬间，你以为是她的恶作剧，“这些日子，你去哪了？有没有受伤？”周宁只是笑了笑，给你手中塞了个东西\n那个是青色的千纸鹤，“拆开它看看？”周宁提议\n你把千纸鹤展开，里面夹着未曾凋谢的花瓣，千纸鹤上似乎有内容\n“我已经去到远离世俗的乡下，不必多记挂，警察最后也会发现的，也希望你安好”\n“家里，学校，社会恐怕不会有什么改变;不会因为我，地球就停止旋转;世界也不会因我而改变，所以不如去改变自己，不是吗？带有锯齿的叶子为何总是要做成锯子，它也可以成为轻盈的鸟，飞向云端”\n恍惚之中，你定了定神：周宁失踪了，但她还在\n你透过窗户抬头望向天空，正阴云密布\n耳边传来了母亲吆喝吃饭的声音，该去吃饭了，你这么想着'},
+  normal: {name:'一般结局', ach:'end_normal', grade:'B', title:'坠落谷底',
+           body:'你担心着她，同样不会置之不理\n不过你忽然发现，从未关紧的窗户吹来了风，吹去了蓝色的花\n你顺着蓝花的轨迹，看到了她，周宁，那个跟你关系密切的人\n“你不是失踪了吗？”你发出了声，一瞬间，你以为是她的恶作剧，“这些日子，你去哪了？有没有受伤？”周宁只是笑了笑\n不知怎么的，仿佛你从她的嘴间读出了话语\n“我已经离开了这个家，不必多记挂，不过希望你安好”\n“家里，学校，社会恐怕不会有什么改变;不会因为我一人，地球就停止旋转;世界也不会因我而改变，所以我受不了了…这种行为，你会觉得特别懦弱吧，但是我没其他办法了，再见，再见！现在，我只希望父母至少会多挂念我一分钟”\n恍惚之中，你定了定神，也许是因为一阵重物坠落的声音混着雨声唤醒了你\n你赶紧抓在窗户边向下看，周宁面带笑容地躺在血与雨之间\n淅淅沥沥的小雨一直在下，却怎么也清洗不干净积压着泥泞的心绪\n耳边传来了众人惊呼的声音，警车和救护车也快要来了吧'},
+  bad:    {name:'坏结局', ach:'end_bad',    grade:'D', title:'溺死于悲伤之中'},
+  fake:   {name:'假结局', ach:'end_fake',  grade:'C', title:'犹陷蜜雾',
+           body:'听到找到周宁的公告的时候，大家都松了口气，这孩子就是这样，喜欢到处乱跑\n为了庆祝周宁安全回归，父亲清早就去准备菜品;菜一到了家，周宁就去厨房处理\n“有人敲门！”是送信的来了，信使递给了周宁许多明信片，这些大多都来自她的同学，上面…\n菜碟碟上桌，母亲尝了几口，随即说：“菜做的越来越好了，什么时候学习再加把劲”\n“大喜的日子别说这些话，我们家周宁可是之后要当医生的”父亲抿了口酒\n周宁只是笑了笑，咽下嘴中的米饭;她看向窗外，外面的雾蒙上了她的双眼\n吃完饭之后，我们打算一起去拍全家福\n“这个女孩上的伤口不处理吗？”摄影师端着摄像头问\n“说什么，她哪有什么伤口，刚平安回来就要这么咒她？”母亲皱了皱眉\n“抱歉，抱歉，”摄影师已准备好，“来，这位小姑娘，再靠你家人近，对”\n“好了吗？”“来，我数三个数”“”三”“二”“一！”\n“咔嚓”温馨的全家福出炉'},
+  true:   {name:'真结局', ach:'end_true',  grade:'S', title:'散雾启明',
+           body:'你一直担心着她，也绝对不会置之不理\n不过你忽然发现，从某处吹来了风，吹来了蓝色的花\n你顺着蓝花的轨迹，看到了她，周宁，那个跟你关系密切的人\n“你不是失踪了吗？”你发出了声，“这些日子，你去哪了？有没有受伤？”周宁只是笑了笑\n让周宁睁大双眼的是，你直接抱了上去：“欢迎回来，姐姐！”\n自始至终，姐姐就未曾失踪，她只是被世界的重压压缩，压成毫不起眼\n可这仍然会哭泣，仍然需要些许空间去扩大，去成为自己\n家里，学校，社会不会有什么改变;不会因为个体，地球就停止旋转;世界也不会因某人而改变，所以更要走自己的路，去拥有独属于自己的玫瑰\n在这路上，你会惊奇地发现，不会改变的枷锁被逐渐打破，从中长出鲜绿的嫩芽\n姐姐收起了挂在脸上的笑容，泪珠从她的脸颊滑落，打湿了彼此的肩膀\n你透过窗户抬头望向天空，清晨的雾已经消散，阳光洒进了屋内\n要出去走走吗？你这么对姐姐提议着'}
 };
 function isTrueEnding(){
   const c=state.choices, f=state.flags, s=state.solved
@@ -931,20 +932,36 @@ function screenEnding(){
     body = `
       <div class="ending">
         <div class="name">${E.name}</div><div class="grade">${E.grade}</div>
-        <div style="margin:8px 0">周宁回来了，家人团圆，事项结束</div>
+        <h3 style="margin:6px 0">${esc(E.title)}</h3>
       </div>
-      <hr>
-      <div class="panel" style="border-color:#a00000">
-        <b class="warn">……记忆覆盖完成</b><br>
-        上面的温暖是被写入的，这个结局看起来好，实际是虚假的<br>
-        <span class="small">假结局，未公开真相，未核实，被官方通告带走</span>
-      </div>`
+      <div class="panel" style="text-align:left;white-space:pre-line;margin-top:12px">${esc(E.body||'').replace(/\n/g,'<br>')}</div>`
+  }else if(key==='bad'){
+    body = `
+      <div class="ending">
+        <div class="name">${E.name}</div><div class="grade">${E.grade}</div>
+        <h3 style="margin:6px 0">${esc(E.title)}</h3>
+      </div>
+      <article class="official-document">
+        <div class="official-document-title">青汀镇公安通告</div>
+        <p>2026年12月8日7时20分许，青汀镇派出所接到群众报警称，在青汀镇XX河下游河段水面发现疑似尸体，接警后，民警立即赶赴现场，会同120急救人员及消防救援力量开展处置，经现场确认该人员已无生命体征</p>
+        <p>经初步核查，死者系周宁（女，17岁，青汀镇居民），公安机关已第一时间通知其家属到场，并对现场进行了封闭勘验，目前，青汀镇派出所已联合刑侦技术部门成立调查组，围绕死者生前活动轨迹、社会关系及事发水域周边监控开展全面调查</p>
+        <p>针对未成年人非正常死亡警情，公安机关按照“慎断死因”原则，参照命案标准提级研判，现场勘查、尸表检验、视频追踪及走访调查等工作正在同步进行，在调查结论作出前，请广大居民不传播未经证实的信息，不扩散现场影像，避免对死者家属造成二次伤害</p>
+        <p>后续调查进展及善后处置情况，公安机关将依法依规及时向社会通报</p>
+        <div class="official-sign">青汀镇派出所<br>2026年12月10日</div>
+        <hr>
+        <div class="official-document-title">附：后续通报</div>
+        <div class="official-document-title">青汀镇派出所警情续报</div>
+        <p>现将周宁（女，17岁）在XX河水域死亡一事调查进展情况通报如下：</p>
+        <p>经现场勘查、法医检验、视频查证及走访调查，周宁体表未发现致命机械性损伤，毒化检验未检出常见毒物成分，死亡特征符合溺水所致，综合其生前独自活动轨迹、沿途视频监控及社会关系排查，<strong><em>未发现其有与他人产生矛盾纠纷或被他人侵害的情形，排除刑事案件可能</em></strong></p>
+        <p>调查过程中，公安机关已多次向家属通报进展，并协调属地镇街及教育部门做好心理疏导与善后帮扶工作，相关善后事宜正在有序推进，在此提醒广大民众，注意雷暴雨带来的土地松散问题，非常时期，减少出门次数，感谢广大群众对调查工作的理解与支持，恳请社会各界尊重逝者与家属隐私，不信谣、不传谣，共同维护清朗网络空间</p>
+        <div class="official-sign">青汀镇派出所</div>
+      </article>`
   }else{
     body = `
       <div class="ending">
         <div class="name">${E.name}</div><div class="grade">${E.grade}</div>
         <h3 style="margin:6px 0">${esc(E.title)}</h3>
-        <p style="text-align:left">${E.body}</p>
+        <p style="text-align:left;white-space:pre-line">${esc(E.body||'').replace(/\n/g,'<br>')}</p>
       </div>`
   }
   return `
@@ -972,6 +989,69 @@ function score(){
     (state.choices.finalChoice==='truth'?15:0) +
     (state.solved.yeshi?5:0)
   return base + choiceBonus
+}
+
+/* ----- 生日彩蛋 ----- */
+function screenBirthday(){
+  markSolved('birthday'); addEvidence('birthday'); unlockAchievement('birthday');
+  return `
+  <div class="win"><div class="titlebar"><span>生日彩蛋 · Birthday</span></div><div class="body">
+    <div class="thanks-yeshi birthday-page">
+      <p>如果你能看到这里，一定是根据我的关键词找过来的吧</p>
+      <p>整个网页都是饺子，只有这个以及另外一个彩蛋是醋</p>
+      <p>请先不要吐槽质量，我并没有很多时间进行打磨，最后token也差不多用光</p>
+      <p>想法都是突发的，过程都是艰辛的，如你们所见，这是给叶时，也是给我的生贺（还有析雨）</p>
+      <p>因为小说不在身边，所以本来想做成互动或者视觉小说的计划泡汤，只好用Plan B</p>
+      <p>至于为什么说外面内容有点过于无趣，一是没时间准备相应的文本，二是不想用什么xie教或者怪物的戏码来做剧情（外面都是饺子）;没充钱的AI无论画图还是视频都有点堪忧，而我本人对这些也不熟练，最终决定做个网页游戏</p>
+      <hr>
+      <h3>好，前言说完，接下来是感谢部分</h3>
+      <p>本网页目前不考虑外传，只在mp和qq的群开放，你们会是最早看到这个网页的人，而能看到这篇文章的人，就都是我想感谢的对象…谢谢你们</p>
+      <p>宽容，陪伴，关心，呵护，我都能接收到，在茫茫互联网能够在mp/qq相遇，想必也是有缘，正是如此，又让我倍感珍惜;我是不会很能独处的人，害怕回归小学到高中时期的孤独;你们可能觉得不怎么样，可是我把这种互动当作宝藏，你们会理解吗？</p>
+      <p>所以我也很满意AI自动跑出来的关键词“雾里灯”，你们就是我的“雾里灯”</p>
+      <p>之后，小说在身边之后，会尝试互动或者视觉小说的！</p>
+      <p>祝我和叶时（还有析雨）生日快乐！</p>
+      <hr>
+      <h3>最后，让我以《苦儿流浪记》里的那不勒斯小调作为结尾</h3>
+      <h4>《Fenesta vascia》</h4>
+      <pre class="birthday-song">Fenesta vascia 'e padrona crudele
+Quanta suspire mm'haje fatto jettare
+Mm'arde stu core, comm'a na cannela
+Bella, quanno te sento annommenare
+Oje piglia la 'sperienza de la neve
+La neve è fredda e se fa maniare
+E tu comme si' tanta aspra e crudele?
+Muorto mme vide e nun mme vuó' ajutare?
+Vorría addeventare no picciuotto
+Co na langella a ghire vennenn'acqua
+Pe' mme ne jí da' chisti palazzuotte
+Belli ffemmene meje a chi vó' acqua
+Se vota na nennella da llá 'ncoppa
+Chi è 'sto ninno ca va vennenn'acqua?
+E io responno, co parole accorte
+Só' lacreme d'ammore e non è acqua</pre>
+      <h4>翻译</h4>
+      <p>哦，虚情假意，冷酷负心的女人，</p>
+      <p>多少次啊，我发出过绝望的叹息；</p>
+      <p>为什么我那烧枯的心哪，</p>
+      <p>象圣殿的蜡烛又燃起摇摆的火焰？</p>
+      <p>哦，美貌无双的夫人，只因我耳边又</p>
+      <p>响起您的名字，</p>
+      <p>哦，如果您是白雪，</p>
+      <p>白雪冰冷，犹能饮吞；</p>
+      <p>您啊，一个狠心的女人，</p>
+      <p>看着我死去也不会有半点怜悯</p>
+      <p>我多么希望，</p>
+      <p>希望是一个普通的男孩，</p>
+      <p>提着水罐，远离王宫；</p>
+      <p>去叫卖这水晶般发亮的清水，</p>
+      <p>我大声呼喊：“高贵的夫人，谁要水？”</p>
+      <p>如果我遇上的是一个普通的姑娘，</p>
+      <p>她问：“卖水的孩子，你是谁？”</p>
+      <p>那我就安静地回答：</p>
+      <p>“这是爱情的眼泪！”</p>
+    </div>
+    <button class="btn" data-go="forum">回到贴吧</button>
+  </div></div>`;
 }
 
 /* ----- 叶时隐藏 ----- */
@@ -1130,6 +1210,7 @@ function setIntervalSafe(fn){ if(_interval) clearInterval(_interval); _interval=
 function doSearchFn(q){
   const k=norm(q)
   if(k==='') return
+  if(k==='生日'||k==='birthday'){ go('birthday'); return }
   if(k==='叶时'||k==='yeshi'){ go('secret'); return }
   if(k==='雾里灯'||k.includes('雾里灯')){ go('hidden'); return }
   if(k==='mist'){ go('caesar'); return }

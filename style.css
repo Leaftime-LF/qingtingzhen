@@ -99,6 +99,13 @@ figcaption{font-size:11px;color:#5a7a63;text-align:center;}
 .badge{display:inline-block;border:1px solid var(--green-line);background:var(--green-soft);padding:3px 8px;margin:3px;font-size:12px;border-radius:8px;}
 .badge.locked{background:#eef3ee;color:#5a7a63;}
 .badge.unlocked{background:var(--green-soft);}
+/* 坏结局公文 */
+.official-document{background:#fff;color:#111;border:1px solid #333;padding:18px;margin:12px 0;font-family:SimSun,serif;line-height:1.8;}
+.official-document-title{text-align:center;font-size:24px;font-weight:bold;letter-spacing:4px;margin:10px 0;}
+.official-document p{text-indent:2em;margin:10px 0;}
+.official-document hr{border-top:1px solid #333;}
+.official-sign{text-align:right;margin:12px 0;}
+
 .ending{border:3px double var(--green-line);background:#fff;padding:16px;margin:12px 0;text-align:center;}
 .ending .name{font-size:22px;color:var(--green-dark);letter-spacing:3px;}
 .ending .grade{font-size:40px;font-weight:bold;margin:6px;color:#2f6b3f;}
@@ -119,6 +126,11 @@ figcaption{font-size:11px;color:#5a7a63;text-align:center;}
 .warn{color:var(--red);}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);}
 .thanks-yeshi{display:block;text-align:center;margin-top:10px;color:#7ee787;font-weight:bold;letter-spacing:1px;text-shadow:0 1px 0 rgba(0,0,0,.18);}
+.birthday-page{text-align:left;}
+.birthday-page p{margin:8px 0;}
+.birthday-page hr{border-top-color:rgba(126,231,135,.45);}
+.birthday-page h3,.birthday-page h4{color:#7ee787;}
+.birthday-page pre,.birthday-page .birthday-song{white-space:pre-wrap;font-family:"Courier New",monospace;line-height:1.45;}
 .official-announcement-bar{text-align:center;margin:12px 0 4px;}
 .shortcut-bar{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0 0;padding-top:8px;border-top:1px dashed var(--green-line);}
 .shortcut-bar .btn{margin:2px;font-size:12px;}
