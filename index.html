@@ -21,8 +21,26 @@
   彩蛋：所给图片制作者 叶时 (YESHI)
 -->
 <link rel="stylesheet" href="style.css">
+<noscript><style>#boot{display:none}</style></noscript>
 </head>
 <body>
+
+<div id="boot" aria-hidden="true">
+  <div class="boot-bios" id="bootBios">
+    <div>QINGTING BIOS v2.31 · 青汀镇网络中心</div>
+    <div>Memory Test : 65536K OK</div>
+    <div>Detecting IDE drives ... OK</div>
+    <div>Press DEL to enter SETUP</div>
+  </div>
+  <div class="boot-w7">
+    <div class="boot-flag"><i></i><i></i><i></i><i></i></div>
+    <div class="boot-title">青汀镇 · 时光回廊</div>
+    <div class="boot-sub">正在启动 Windows...</div>
+    <div class="boot-bar"><span></span></div>
+  </div>
+  <div class="boot-skip">点击或按任意键跳过</div>
+</div>
+<script>try{if(sessionStorage.getItem('qingting_booted')==='1')document.documentElement.classList.add('booted')}catch(e){}</script>
 
 <noscript>
   <div class="win"><div class="body">本游戏需要 JavaScript，即使关掉脚本，痕迹也已经留下</div></div>
@@ -46,10 +64,24 @@
 <footer class="footer">
   <div class="marquee"><span>欢迎来到青汀镇时光回廊 · 本站永远在线 · 请勿相信任何“官方通告” · 你看到的与记得的也许不同 · </span></div>
   <div>访客 <span class="hitcounter" id="hitcount">000000</span> · © 1999–2001 青汀镇网络中心</div>
+  <div class="footer-meta">
+    <span>本站已运行 <b id="uptime">0000</b> 天</span> ·
+    <span>当前在线 <b>3</b> 人</span> ·
+    <span>建议使用 IE6 以上浏览器</span>
+  </div>
+  <div class="footer-meta">
+    <span>青ICP备 00000000 号</span> ·
+    <span>站长信箱 qingting@163.com</span> ·
+    <span>未经许可 请勿转载</span>
+  </div>
+  <div class="footer-meta date-note" id="dateNote" hidden></div>
   <div class="webring"><a href="#" onclick="return false">‹ 上一站</a> · <a href="#" onclick="return false">青汀Webring</a> · <a href="#" onclick="return false">下一站 ›</a></div>
 </footer>
 
+<script src="audio.js"></script>
 <script src="qrcode.js"></script>
 <script src="game.js"></script>
+<script src="mobile.js"></script>
+<script src="boot.js"></script>
 </body>
 </html>

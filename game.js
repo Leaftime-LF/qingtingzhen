@@ -9,6 +9,7 @@
 
 /* ---------------- 状态 ---------------- */
 const SAVE_KEY = 'qingting_corridor_save_v1'
+const MEMORY_KEY = 'qingting_memory_v1'
 
 const DEFAULT_STATE = {
   screen: 'title',
@@ -16,21 +17,41 @@ const DEFAULT_STATE = {
   solved: {},         // 已解谜题
   choices: {},        // 关键选择
   achievements: [],   // 成就 id
+  achTimes: {},       // 成就解锁时间
   endings: [],        // 已解锁结局
   visits: {},         // 重访计数（不可靠叙事）
   attempts: {},       // 尝试次数
   watched: 0,         // 被注视计数
+  haptics: true,      // 手机震动反馈
   lastVisit: null
 }
 
+const DEFAULT_MEMORY = { lastEnding: null, runs: 0, ghost: false }
+
 let state = load()
+let memory = loadMemory()
 
 function load(){
   try{
     const raw = localStorage.getItem(SAVE_KEY)
-    if(raw){ return Object.assign({}, DEFAULT_STATE, JSON.parse(raw)) }
+    if(raw){
+      const parsed = JSON.parse(raw)
+      const s = Object.assign({}, DEFAULT_STATE, parsed)
+      s.achTimes = Object.assign({}, parsed.achTimes || {})
+      return s
+    }
   }catch(e){}
   return JSON.parse(JSON.stringify(DEFAULT_STATE))
+}
+function loadMemory(){
+  try{
+    const raw = localStorage.getItem(MEMORY_KEY)
+    if(raw) return Object.assign({}, DEFAULT_MEMORY, JSON.parse(raw))
+  }catch(e){}
+  return JSON.parse(JSON.stringify(DEFAULT_MEMORY))
+}
+function saveMemory(m){
+  try{ localStorage.setItem(MEMORY_KEY, JSON.stringify(m || memory)) }catch(e){}
 }
 function save(){
   try{ localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }catch(e){}
@@ -48,8 +69,19 @@ function go(screen){
   state.screen = screen
   state.visits[screen] = (state.visits[screen]||0)+1
   save(); render(); window.scrollTo(0,0)
+  if(screen === 'forum') maybeDialup()
 }
-function addEvidence(key){ if(!state.flags[key]){ state.flags[key]=true; save(); } }
+let flashQueued = false
+function addEvidence(key){
+  if(!state.flags[key]){
+    state.flags[key] = true
+    save()
+    if(!flashQueued){
+      flashQueued = true
+      setTimeout(function(){ flashQueued = false; flashEvidence() }, 0)
+    }
+  }
+}
 function markSolved(key){ if(!state.solved[key]){ state.solved[key]=true; save(); } }
 function evidenceCount(){
   return ['pua','bully','cyber','social','diary','photo','chat','meta','time','qr','notepad','keyword','lock','truth']
@@ -59,6 +91,130 @@ const PUZZLE_KEYS = ['keyword','caesar','time','qr','notepad','lock','cheat','ye
 function solvedCount(){ return PUZZLE_KEYS.filter(k=>state.solved[k]).length }
 function allPuzzlesSolved(){ return PUZZLE_KEYS.every(k=>state.solved[k]) }
 function norm(s){ return String(s||'').replace(/\s+/g,'').toLowerCase() }
+function strHash(s){
+  let h = 5381
+  for(let i=0;i<s.length;i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0
+  return h
+}
+function renderFooterMeta(){
+  const el = document.getElementById('uptime')
+  if(el){
+    const start = new Date(1999, 11, 31).getTime()
+    const days = Math.max(1, Math.floor((Date.now() - start) / 86400000))
+    el.textContent = String(days)
+  }
+  renderDateNote()
+}
+
+/* ----- 现实世界钩子：日期 / 电池 / 剪贴板 / 打印 / 标签页 ----- */
+function renderDateNote(){
+  const el = document.getElementById('dateNote')
+  if(!el) return
+  const d = new Date()
+  const m = d.getMonth() + 1
+  const day = d.getDate()
+  let note = ''
+  if(m === 3 && day === 31) note = '今天也是 3 月 31 日 · 帖子还停在同一天'
+  else if(m === 12 && day === 8) note = '今天 · 12 月 8 日 · 通告上的日期'
+  el.textContent = note
+  el.hidden = !note
+}
+
+function updateNet(){
+  const el = document.getElementById('netstat')
+  if(!el) return
+  const on = navigator.onLine !== false
+  el.textContent = on ? '🌐' : '⛔'
+  el.title = on ? '本地连接' : '连接已断开'
+  el.classList.toggle('off', !on)
+}
+window.addEventListener('online', updateNet)
+window.addEventListener('offline', updateNet)
+
+let _batt = null
+let _battEl = null
+function updateBattery(){
+  const el = _battEl
+  const b = _batt
+  if(!el || !b) return
+  const pct = Math.round(b.level * 100)
+  if(b.charging && b.level >= 0.995){ el.hidden = true; return }
+  el.hidden = false
+  el.textContent = (b.charging ? '⚡' : '🔋') + pct + '%'
+  el.title = b.charging ? '正在充电' : '电池电量'
+  el.classList.toggle('low', !b.charging && pct <= 20)
+}
+function initBattery(){
+  const el = document.getElementById('battery')
+  if(!el) return
+  _battEl = el
+  if(_batt){ updateBattery(); return }
+  if(!navigator.getBattery){ el.hidden = true; return }
+  navigator.getBattery().then(function(b){
+    _batt = b
+    b.addEventListener('levelchange', updateBattery)
+    b.addEventListener('chargingchange', updateBattery)
+    updateBattery()
+  }).catch(function(){ el.hidden = true })
+}
+
+function legacyCopy(text){
+  return new Promise(function(resolve, reject){
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.position = 'fixed'
+    ta.style.left = '-9999px'
+    document.body.appendChild(ta)
+    ta.select()
+    let ok = false
+    try { ok = document.execCommand('copy') } catch(e){ ok = false }
+    document.body.removeChild(ta)
+    if(ok) resolve()
+    else reject(new Error('copy failed'))
+  })
+}
+function copyText(text){
+  if(navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext){
+    return navigator.clipboard.writeText(text).catch(function(){ return legacyCopy(text) })
+  }
+  return legacyCopy(text)
+}
+function copyNotice(){
+  const text = '青汀镇网络中心 官方公告\n经核实，周宁已被找到，安全无恙，已转交原生家庭，相关事项结束，请勿再传播任何截图\n署名：青汀镇网络中心 · 2024-03-31 03:34'
+  copyText(text).then(function(){
+    showPopup('已复制', '通告内容已复制，粘贴到哪里由你决定', '系统')
+  }).catch(function(){
+    const body = document.querySelector('.notice-text')
+    if(body && window.getSelection){
+      const range = document.createRange()
+      range.selectNodeContents(body)
+      const sel = window.getSelection()
+      sel.removeAllRanges()
+      sel.addRange(range)
+      showPopup('已选中', '通告文字已选中，按 Ctrl+C 或长按复制', '系统')
+    }else{
+      showPopup('复制失败', '请手动选中通告文字复制', '系统')
+    }
+  })
+}
+function printNotice(){
+  const stamp = document.getElementById('printStamp')
+  if(stamp){
+    const d = new Date()
+    stamp.textContent = '打印时间 ' + d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) + ' ' + nowStr()
+  }
+  document.body.classList.add('printing-notice')
+  const clear = function(){
+    document.body.classList.remove('printing-notice')
+    window.removeEventListener('afterprint', clear)
+  }
+  window.addEventListener('afterprint', clear)
+  try { window.print() } catch(e){}
+  setTimeout(clear, 1500)
+}
+window.copyNotice = copyNotice
+window.printNotice = printNotice
 
 /* ---------------- 成就 / 弹窗 ---------------- */
 const ACHIEVEMENTS = {
@@ -88,9 +244,13 @@ const ACHIEVEMENTS = {
 function unlockAchievement(id){
   if(!ACHIEVEMENTS[id]) return
   if(state.achievements.includes(id)) return
-  state.achievements.push(id); save()
+  state.achievements.push(id)
+  state.achTimes = state.achTimes || {}
+  state.achTimes[id] = Date.now()
+  save()
   const a = ACHIEVEMENTS[id]
   showPopup('🏆 成就解锁 · ' + esc(a.name), esc(a.desc), '成就')
+  if(window.MobileFX) window.MobileFX.vibrate('tap')
 }
 
 function showPopup(title, body, kind){
@@ -103,6 +263,7 @@ function showPopup(title, body, kind){
     '<span class="tbtns"><span class="close">×</span></span></div>' +
     '<div class="body"><b>' + title + '</b><br>' + body + '</div>'
   layer.appendChild(el)
+  if(window.SFX && (kind==='成就' || kind==='成绩信息')) window.SFX.chime()
   const close = ()=>{ if(el.parentNode) el.parentNode.removeChild(el); }
   el.querySelector('.close').addEventListener('click', close)
   setTimeout(close, 5200)
@@ -129,6 +290,10 @@ function onCheat(){
 }
 window.addEventListener('keydown', function(e){
   const k = e.key || ''
+  if(k === 'Escape'){
+    const m = document.getElementById('startMenu')
+    if(m) m.classList.remove('open')
+  }
   if(k === 'F12'){ onCheat() }
   else if((e.ctrlKey||e.metaKey) && e.shiftKey && (k==='I'||k==='i'||k==='J'||k==='j'||k==='C'||k==='c')){ onCheat() }
   else if((e.ctrlKey||e.metaKey) && (k==='U'||k==='u')){ onCheat() }
@@ -167,6 +332,10 @@ function qrSVG(text){
 /* ---------------- 真实时间互动 ---------------- */
 function pad(n){ return (n<10?'0':'')+n }
 function nowStr(){ const d=new Date(); return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()) }
+function fmtStamp(ts){
+  const d = new Date(ts)
+  return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())
+}
 
 /* ---------------- 记事本隐藏内容 ---------------- */
 const NP_VISIBLE = '青汀镇 临时笔记\n买牛奶\n记得在 03:33 回头看一眼\n（这份文件里藏着看不见的字，用记事本打开后全选复制，）'
@@ -201,13 +370,17 @@ function renderNav(){
 }
 document.addEventListener('click', function(e){
   const p = e.target.closest('[data-page]')
-  if(p){ e.preventDefault(); state.forumPage=parseInt(p.getAttribute('data-page'),10)||1; save(); render(); return }
+  if(p){ e.preventDefault(); state.forumPage=parseInt(p.getAttribute('data-page'),10)||1; save(); render(); window.scrollTo(0,0); return }
 })
 document.addEventListener('click', function(e){
   const g = e.target.closest('[data-go]')
   if(g && !e.target.closest('#nav')){
     e.preventDefault()
     const target = g.getAttribute('data-go')
+    if(g.hasAttribute('data-post')){
+      const postIndex = parseInt(g.getAttribute('data-post'),10)
+      if(!isNaN(postIndex)) state.forumPost = postIndex
+    }
     if(g.hasAttribute('data-topic')){
       if(target==='fluff'){ state.fluffTopic=g.getAttribute('data-topic')||''; state.fluffBody=g.getAttribute('data-body')||'' }
       if(target==='socialPost'){ state.socialTopic=g.getAttribute('data-topic')||''; state.socialBody=g.getAttribute('data-body')||'' }
@@ -216,9 +389,141 @@ document.addEventListener('click', function(e){
     go(target)
   }
 })
+document.addEventListener('click', function(e){
+  const m = document.getElementById('startMenu')
+  if(m && m.classList.contains('open') && !e.target.closest('#startMenu') && !e.target.closest('#startBtn')){
+    m.classList.remove('open')
+  }
+})
+
+/* ---------------- 拨号 ---------------- */
+function maybeDialup(){
+  try{
+    if(sessionStorage.getItem('qingting_dialup')==='1') return
+    sessionStorage.setItem('qingting_dialup','1')
+  }catch(e){}
+  showDialup()
+}
+function showDialup(){
+  if(document.getElementById('dialup')) return
+  const el = document.createElement('div')
+  el.id = 'dialup'
+  el.className = 'dialup'
+  el.innerHTML =
+    '<div class="titlebar"><span>拨号连接</span><span class="tbtns"><span class="close">×</span></span></div>' +
+    '<div class="body"><div id="dialupText">正在连接 青汀贴吧...</div>' +
+    '<div class="dialup-bar"><i></i></div>' +
+    '<div class="small" id="dialupSub">正在拨号 16300</div></div>'
+  document.body.appendChild(el)
+  if(window.SFX) window.SFX.dialup()
+  const timers = []
+  const close = function(){
+    timers.forEach(clearTimeout)
+    if(el.parentNode) el.parentNode.removeChild(el)
+  }
+  el.querySelector('.close').addEventListener('click', function(e){ e.stopPropagation(); close() })
+  timers.push(setTimeout(function(){
+    const t = document.getElementById('dialupText')
+    if(t) t.textContent = '正在验证用户名和密码...'
+  }, 900))
+  timers.push(setTimeout(function(){
+    const t = document.getElementById('dialupText')
+    const s = document.getElementById('dialupSub')
+    if(t) t.textContent = '已连接 · 56.6 kbps'
+    if(s) s.textContent = '青汀贴吧 · 本地社区'
+  }, 1800))
+  timers.push(setTimeout(close, 2800))
+}
 
 /* ---------------- 渲染 ---------------- */
 const app = ()=>document.getElementById('app')
+
+/* ----- 节奏：读取延迟 / 打字机 / 证据闪光 ----- */
+function reduceMotion(){
+  return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+}
+function isMobileView(){
+  try{
+    if(window.matchMedia && window.matchMedia('(pointer:coarse)').matches) return true
+  }catch(e){}
+  return window.innerWidth <= 600
+}
+let slowTimer = null
+const SLOW_SHOWN = {}
+const SLOW_SCREENS = {
+  hidden: {ms:1400, label:'正在读取 隐藏档案'},
+  meta:   {ms:1300, label:'正在读取 系统记录'},
+  truth:  {ms:1400, label:'正在整理证据链'},
+  offer:  {ms:1100, label:'正在接收 官方公告'}
+}
+function showSlowLoad(s, done){
+  const info = SLOW_SCREENS[s]
+  if(!info || SLOW_SHOWN[s] || reduceMotion()){ done(); return }
+  SLOW_SHOWN[s] = true
+  const ov = document.createElement('div')
+  ov.className = 'screen-loading'
+  ov.innerHTML = '<div class="loading-box"><span>' + info.label + '</span>' +
+    '<span class="loading-dots"><i></i><i></i><i></i></span></div>' +
+    '<div class="loading-skip">点击跳过</div>'
+  app().appendChild(ov)
+  let finished = false
+  const finish = function(){
+    if(finished) return
+    finished = true
+    clearTimeout(slowTimer)
+    ov.classList.add('done')
+    setTimeout(function(){ if(ov.parentNode) ov.parentNode.removeChild(ov) }, 220)
+    done()
+  }
+  ov.addEventListener('click', finish)
+  slowTimer = setTimeout(finish, info.ms)
+}
+let twTimers = []
+const TW_SHOWN = {}
+function clearTypewriters(){
+  twTimers.forEach(clearInterval)
+  twTimers = []
+}
+function runTypewriters(s){
+  if(TW_SHOWN[s] || reduceMotion()) return
+  const list = app().querySelectorAll('[data-tw]')
+  if(!list.length) return
+  TW_SHOWN[s] = true
+  list.forEach(function(el){
+    const full = el.textContent
+    if(!full) return
+    el.style.minHeight = el.offsetHeight + 'px'
+    el.textContent = ''
+    el.classList.add('tw-active')
+    el.title = '点击跳过'
+    let i = 0
+    const timer = setInterval(function(){
+      if(!el.isConnected){ clearInterval(timer); return }
+      i++
+      el.textContent = full.slice(0, i)
+      if(i >= full.length){
+        clearInterval(timer)
+        el.classList.remove('tw-active')
+        el.style.minHeight = ''
+      }
+    }, 24)
+    twTimers.push(timer)
+    el.addEventListener('click', function(){
+      clearInterval(timer)
+      el.textContent = full
+      el.classList.remove('tw-active')
+      el.style.minHeight = ''
+    })
+  })
+}
+function flashEvidence(){
+  if(window.MobileFX) window.MobileFX.vibrate('tap')
+  if(reduceMotion()) return
+  const el = document.createElement('div')
+  el.className = 'evidence-flash'
+  document.body.appendChild(el)
+  setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el) }, 420)
+}
 
 const PUZZLE_PAGE = { keyword:'hidden', caesar:'caesar', time:'time', qr:'qr', notepad:'notepad', lock:'lock', cheat:'meta', yeshi:'secret' }
 function officialAnnouncementButton(screen){
@@ -230,6 +535,8 @@ function officialAnnouncementButton(screen){
 }
 
 function render(){
+  clearTimeout(slowTimer)
+  clearTypewriters()
   renderNav()
   const s = state.screen
   let html = ''
@@ -266,8 +573,12 @@ function render(){
     case 'achievements': html = screenAchievements(); break
     default: html = screenTitle()
   }
-  app().innerHTML = html + officialAnnouncementButton(s)
+  app().innerHTML = '<div class="page-wrap">' + html + officialAnnouncementButton(s) + '</div>'
+  if(window.SFX){ window.SFX.setScene(s, s==='ending' ? (state.choices.ending || computeEnding()) : null) }
+  showSlowLoad(s, function(){ runTypewriters(s) })
   bindScreen(s)
+  if(s === 'home'){ initBattery(); updateNet() }
+  if(window.MobileFX) window.MobileFX.enter(s)
 }
 
 /* ----- 标题 ----- */
@@ -290,11 +601,14 @@ function screenTitle(){
 /* ----- 序章 ----- */
 function screenPrologue(){
   unlockAchievement('start')
+  const last = memory.lastEnding && ENDINGS[memory.lastEnding] ? ENDINGS[memory.lastEnding].name : ''
+  const memLine = last ? `<p data-tw>上次你看到的是「${esc(last)}」，这一次，雨还停在二十二点四十七分</p>` : ''
   return `
   <div class="win"><div class="titlebar"><span>序章 · 二十二点四十七分</span></div><div class="body">
-    <p>二十二点四十七分，雨敲着窗，你回到家，灯还亮着</p>
-    <p>周宁说要去网吧查资料，今早没回消息，手机关机，门没锁</p>
-    <p>书房里那台老电脑开着，屏幕停在本地论坛“青汀贴吧”，右下角闪着新消息</p>
+    ${memLine}
+    <p data-tw>二十二点四十七分，雨敲着窗，你回到家，灯还亮着</p>
+    <p data-tw>周宁说要去网吧查资料，今早没回消息，手机关机，门没锁</p>
+    <p data-tw>书房里那台老电脑开着，屏幕停在本地论坛“青汀贴吧”，右下角闪着新消息</p>
     <div class="marquee"><span>有人正在查看本页 · 有人正在查看本页 · 有人正在查看本页 · </span></div>
     <p class="small">先别急着搜什么超自然的东西，问题可能出在更熟悉的地方</p>
     <button class="btn" data-go="home">走进书房</button>
@@ -307,7 +621,13 @@ function screenHome(){
   return `
   <div class="win"><div class="titlebar"><span>周宁的电脑 · 桌面</span><span class="tbtns"><span>_</span><span>□</span><span>×</span></span></div><div class="body">
     <div class="shot"><div class="bar">我的电脑</div><div class="in">
-      📁 青汀贴吧　📁 照片　📄 note.txt　📄 日记.txt　📄 readme.txt　🎵 歌单.m3u
+      <span class="desk-icon"><i>📁</i>青汀贴吧</span>
+      <span class="desk-icon"><i>📁</i>照片</span>
+      <span class="desk-icon"><i>📄</i>note.txt</span>
+      <span class="desk-icon"><i>📄</i>日记.txt</span>
+      <span class="desk-icon"><i>📄</i>readme.txt</span>
+      <span class="desk-icon"><i>🎵</i>歌单.m3u</span>
+      ${memory.ghost ? '<button class="desk-icon ghost-icon" id="ghostShortcut" type="button" data-longpress="ghost"><i>🖼️</i>全家福.jpg</button>' : ''}
     </div></div>
     <div class="panel green">
       <b>readme.txt</b><br>
@@ -327,61 +647,300 @@ function screenHome(){
     <hr>
     <div class="panel"><b>系统时间</b> <span id="clock">${nowStr()}</span>　<span class="small">有些页面只在特定时间打开</span>
       <button class="btn" data-go="time">去看那扇钟</button></div>
-  </div></div>`;
+  </div>
+  <div class="win7-taskbar">
+    <button class="start-orb" id="startBtn" type="button" aria-label="开始">开始</button>
+    <button class="task-btn" data-go="forum">青汀贴吧</button>
+    <button class="task-btn" data-go="diary">日记</button>
+    <button class="task-btn" data-go="notepad">记事本</button>
+    <div class="tray"><span id="netstat" class="tray-net" title="本地连接">🌐</span><span id="battery" class="tray-batt" hidden></span><span class="win7-clock">${nowStr()}</span></div>
+    <div class="start-menu" id="startMenu">
+      <div class="start-head">周宁 · 已登录</div>
+      <button data-go="home">我的电脑</button>
+      <button data-go="forum">青汀贴吧</button>
+      <button data-go="diary">日记.txt</button>
+      <button data-go="notepad">记事本</button>
+      <button data-go="achievements">成就</button>
+      ${isMobileView() ? `<button type="button" id="hapticToggle" aria-pressed="${state.haptics!==false}">震动反馈 · ${state.haptics!==false?'开':'关'}</button>` : ''}
+      <hr>
+      <button data-go="title">注销</button>
+    </div>
+  </div>
+  </div>`;
 }
 
 /* ----- 贴吧 ----- */
 const BBS_PAGE_SIZE = 8
 const BBS_POSTS = [
-  {tag:'吧务',author:'吧务',time:'2024-03-31 02:58',title:'吧务公告',body:'本周不贴真实姓名、住址、手机号，未经证实的截图先别转，涂抹信息要完整，当事人不想公开就别发，不刷屏，不引战，违者封禁，请勿相信这条公告的全部含义',top:true,search:'吧务 公告 人肉 截图'},
-  {tag:'日常',author:'@宁宁',time:'2024-03-31 03:33',title:'随便发点，今天好累',body:'数学卷子改错错了两页，回家路上还被问排名，刚坐下就有人转照片，我把窗口关了，还要给家里说“我没事”，如果我过一会儿没回，去看看电脑里叫“雾里灯”的文件夹',go:'thread',search:'宁宁 雾里灯 随便发点 好累'},
-  {tag:'学校',author:'@流光逆转',time:'2024-03-31 03:21',title:'青汀镇第一中学，最近是不是有人在带节奏？',body:'早上有人把被涂改的照片发到班群，下午校园贴又传偷钱，昨天还有人转我的截图，我去看原始消息，只剩下半句，老师说先不要闹，群里没人问转发的人是谁',go:'school',search:'青汀镇第一中学 学校 带节奏 偷钱 截图'},
-  {tag:'新闻',author:'本地',time:'2024-03-31 01:40',title:'云璟科技又在招人，“自愿加班”？',body:'招聘页写充满活力的团队，写弹性工作，写拥抱变化，岗位问会不会自愿加班，底部小字说试用期不享受部分福利，评论区有人问月工时，有人说简历已投',go:'social',search:'云璟科技 加班 招聘 稳定'},
-  {tag:'闲聊',author:'@空山夜雨',time:'2024-03-30 21:14',title:'有人知道柳巷那家店还开吗？',body:'昨天门关着，今天路过还是没开，听说店员说最近换老板，原来的煎饼摊好像移到巷口，旧招牌还在，有人知道什么时候营业吗',go:'fluff',search:'柳巷 店 老板 闲聊'},
-  {tag:'游戏',author:'@路人甲',time:'2024-03-30 20:03',title:'新出的换皮小游戏有人玩吗',body:'首页弹窗广告很多，开头还是那几个关卡，换了皮肤，背景音乐也换了，需要注册才能看排行，我没点充值，等过两天再看评论',inert:true,search:'游戏 广告 抽奖'},
-  {tag:'美食',author:'@豆浆油条',time:'2024-03-30 19:22',title:'柳巷早餐涨价了',body:'豆浆多了五毛，油条还是热的，豆腐脑也有卖，老板说面粉涨了，阿姨把糖碟放得慢一点，我还是习惯两个油条加甜豆浆',go:'fluff',search:'柳巷 早餐 豆浆 油条 涨价'},
-  {tag:'求助',author:'@找猫',time:'2024-03-30 18:45',title:'黑猫在阳台走丢',body:'小黑从阳台溜出去，会回应猫粮和小铃铛，已经在楼下找过，照片在家里，请附近街坊看见叫我，不相关周宁帖子不用转',inert:true,search:'找猫 黑猫 阳台'},
-  {tag:'社会',author:'@普通人',time:'2024-03-30 17:31',title:'排名、加班和“别想太多”',body:'早会先报名次，工位闲聊比谁工时长，学校把班级排名贴在走廊，群里转婚恋稳定指南，有人说大家都这样，也有人说下班了还看这些更累',go:'socialPost',social:true,search:'社会 排名 加班 压力 稳定'},
-  {tag:'生活',author:'@泡茶',time:'2024-03-30 16:18',title:'下雨天适合泡茶',body:'窗上有水痕，屋里有茶香，今天泡了陈茶，热水温一点，听歌把窗户关上，不想说别的，只想把伞放在门边，把书翻到没看完的那页',go:'fluff',search:'下雨 茶 生活'},
-  {tag:'二手',author:'@旧物',time:'2024-03-30 15:09',title:'出旧耳机',body:'旧耳机还能听歌，线有点毛，用熨斗烫过也还会断，已经试过耳机位，音量旋钮顺，没有麦克风，塑料壳有磨痕，能自取或面交',inert:true,search:'二手 耳机'},
-  {tag:'社会',author:'@通勤',time:'2024-03-30 14:02',title:'地铁晚高峰又挤',body:'下班线车厢没人说话，门边挤着人，手机举着不敢碰，包蹭到旁边，昨天换站走路十分钟，今天还是挤，大家都想早点到家',go:'socialPost',social:true,search:'社会 地铁 通勤 压力'},
-  {tag:'日常',author:'@楼上阿姨',time:'2024-03-30 13:12',title:'楼上修水管',body:'白天在墙里敲，水阀先关好，修水管的师傅要换软管，楼下放着盆接水，晚上之前应该好，如果漏水记得报给物业',inert:true,search:'楼上 水管'},
-  {tag:'影视',author:'@看剧',time:'2024-03-30 12:20',title:'旧电视剧又重播',body:'昨天午休在电视上看，主题曲还是那句，楼下小卖部也在放，台词听着刺耳，剧情和主线没关系，就是突然想起以前家里开饭一起看',go:'fluff',search:'影视 重播 电视剧'},
-  {tag:'社会',author:'@家长',time:'2024-03-30 11:30',title:'家长群又发排名',body:'班主任发了本次测验名次，家长群有人比数学分，也有人问报哪个辅导班，群主转发婚恋建议，昨晚我家又问工作和结婚，我先关群消息',go:'socialPost',social:true,search:'社会 家长群 排名 稳定'},
-  {tag:'美食',author:'@小面',time:'2024-03-30 10:44',title:'柳巷小面新汤底',body:'听说换了老板，汤底重了一点，辣椒油瓶换了新的，牛肉要加钱，素面没变，我今天去买饭还没确认，只看到路口贴了新招牌',inert:true,search:'柳巷 小面 老板'},
-  {tag:'科技',author:'@装机',time:'2024-03-30 09:51',title:'老电脑开机慢',body:'开机后先转圈，桌面图标慢慢出来，硬盘灯一直闪，我清了灰，换了电源线，浏览器开多了也卡，和游戏主线没关系，只是备份文件',go:'fluff',search:'科技 电脑 开机慢'},
-  {tag:'社会',author:'@打工人',time:'2024-03-30 08:58',title:'自愿加班',body:'排班表写自愿，群里问谁能留下，回家晚了也不算加班，薪水还是看产出，昨天我留到九点，今天又被说投入不够',go:'socialPost',social:true,search:'社会 自愿加班 劳动 压力'},
-  {tag:'闲聊',author:'@清风明月',time:'2024-03-30 08:03',title:'今天天气不错',body:'早上云散开，风不大，晒衣服正好，楼下买了早饭，路上有人遛狗，我想慢慢走，回头再看帖，适合发呆',go:'fluff',search:'天气 闲聊'},
-  {tag:'求助',author:'@找书',time:'2024-03-30 07:12',title:'找旧教辅',body:'找的是黄色封面的旧数学练习，第三页有笔记，店门口收旧书也许收，家里已经翻过书包，如果见过就留言，没找到就算了',inert:true,search:'找书 旧教辅'},
-  {tag:'社会',author:'@夜班',time:'2024-03-30 06:20',title:'夜班也有人',body:'便利店灯还亮着，路班车厢里有人打盹，便当店收盘，保洁已经开始，城市不只在白天，夜班人也有想回去的时候',go:'socialPost',social:true,search:'社会 夜班 城市 压力'},
-  {tag:'生活',author:'@种花',time:'2024-03-30 05:40',title:'阳台的花开了',body:'白花开在盆边，叶子还湿，昨晚下雨，窗台水珠还在，我给它拨了一下旧根，没人看也开，想等风吹一会儿',go:'fluff',search:'生活 花'},
-  {tag:'学校',author:'@同学',time:'2024-03-30 04:50',title:'排名贴在公告栏',body:'班级年级名次贴在走廊，美术组的奖状也贴在旁边，胶纸角翘起，晨读前很多人停下看，老师路过催大家回教室，和主线有关，但不一定能点出更多',go:'social',search:'学校 排名 公告栏'},
-  {tag:'社会',author:'@城市',time:'2024-03-30 03:59',title:'凌晨便利店',body:'便利店里关东煮热气升起，有人买夜宵，有人买纸巾，有人只坐会儿，店员整理收据，窗外雨声很轻，夜班车进站，冰柜灯一直亮着',go:'socialPost',social:true,search:'社会 城市 凌晨 便利店'},
-  {tag:'日常',author:'@路灯',time:'2024-03-30 02:48',title:'路灯坏了',body:'巷口路灯不亮，昨晚已经报修，维修单登记了灯号，雨夜走路要小心，对面路灯还亮着，不知道什么时候来',inert:true,search:'路灯 修'},
-  {tag:'美食',author:'@面包',time:'2024-03-30 01:36',title:'昨天的面包',body:'吐司放凉也能吃，苹果干还有，酸味重一点，表皮干，中间还软，没有黏口，烤面包机声音太吵，昨天晚上没做成新的',go:'fluff',search:'美食 面包'},
-  {tag:'社会',author:'@租房',time:'2024-03-30 00:25',title:'合租群也吵',body:'今晚又为卫生提醒，有人说交租晚了，客厅鞋没收，厨房碗没洗，噪音问题反复说，合租约定写了，沟通不当时大家都累',go:'socialPost',social:true,search:'社会 合租 租房 压力'},
-  {tag:'闲聊',author:'@节奏',time:'2024-03-29 23:14',title:'别想太多',body:'今晚收到拒信，朋友说看开点，家里问工作和结婚，网上又在比较，我把群消息静音，明天再处理，现在只想把灯关小一点',go:'socialPost',social:true,search:'社会 别想太多 压力'},
-  {tag:'游戏',author:'@掌机',time:'2024-03-29 22:03',title:'旧掌机电池',body:'充满一夜还是很快没电，开机画面闪一下就黑，我换了备用电池，壳有裂痕，按键软，老游戏能启动，续航不行',inert:true,search:'游戏 掌机 电池'},
-  {tag:'美食',author:'@烤串',time:'2024-03-29 21:52',title:'夜市烤串',body:'葱串先烤，肉串夹生再补烤，孜然撒慢一点，摊主给辣椒油，夜市有人卖棉花糖，风有点冷，我没记得价格',go:'fluff',search:'美食 夜市 烤串'},
-  {tag:'社会',author:'@工位',time:'2024-03-29 20:41',title:'工位旁边的闲聊',body:'隔壁工位说加班常态，另外的人说今天不加班，老板在群里问进度，大家都装作在敲键盘，下班前车票抢了',go:'socialPost',social:true,search:'社会 工位 加班 压力'},
-  {tag:'日常',author:'@邻居',time:'2024-03-29 19:30',title:'阳台晾衣服',body:'阳台风大，衣架吱呀，袜子吹得硬，我把裤子夹紧，昨天洗的毛巾快干，楼下孩子在喊，先收床单再收衬衫',inert:true,search:'日常 邻居 阳台'},
-  {tag:'影视',author:'@电影',time:'2024-03-29 18:19',title:'电影票根',body:'票根压在书里，墨迹淡了，影院名还在，场次号看不清，爆米花油还在手上，片名记得，内容不记得，保存着没什么用',go:'fluff',search:'影视 电影'},
-  {tag:'社会',author:'@城市灯',time:'2024-03-29 17:08',title:'下班路上',body:'地铁口人群往不同方向走，有人拎菜，有人抱孩子，有人背电脑，路边吃碗粉，回家前买瓶水，每个人都有压力',go:'socialPost',social:true,search:'社会 城市 压力'},
-  {tag:'求助',author:'@找钥匙',time:'2024-03-29 16:57',title:'钥匙掉了',body:'钥匙在外套口袋里，客厅沙发也找过，可能掉在楼道，已经找到，谢谢楼上提醒，下次挂门边',inert:true,search:'找钥匙 钥匙'},
-  {tag:'美食',author:'@汤',time:'2024-03-29 15:46',title:'柳巷汤铺',body:'听说又换老板，汤铺门口菜牌贴了新字，昨天萝卜丝重，今天可能清淡，没确认，想等闲下来去喝碗汤',inert:true,search:'柳巷 汤 老板'},
-  {tag:'社会',author:'@稳定',time:'2024-03-29 14:35',title:'稳定叙事',body:'考试稳定，工作稳定，婚恋稳定，家里也说先求稳，群里转城市排名，所有人都在找安全感，可选择越多越累',go:'socialPost',social:true,search:'社会 稳定 婚恋 压力'},
-  {tag:'日常',author:'@窗',time:'2024-03-29 13:24',title:'窗外下雨',body:'窗外下雨，玻璃上有水痕，树叶滴水，地砖发亮，雨声压过楼道声，屋里灯还亮着，今天不急着出门',go:'fluff',search:'日常 雨 窗'},
-  {tag:'游戏',author:'@攻略',time:'2024-03-29 12:13',title:'无关攻略',body:'先点这里，再点那里，菜单里换装备，第三关要绕左边，收集金币后再开门，这和青汀贴吧主线没有用，纯粹留个旧帖',go:'fluff',search:'游戏 攻略'},
-  {tag:'社会',author:'@听歌',time:'2024-03-29 11:02',title:'歌单也有压力',body:'早高峰歌单都是提神，午休放老歌，下班又随机，有些歌听着撑不住，切掉，播放列表越长心情越乱',go:'socialPost',social:true,search:'社会 音乐 压力'}
+  {id:'p01',tag:'吧务',author:'@青汀吧务组',time:'2024-03-31 02:58',title:'【置顶】青汀贴吧试行版规 1.0（新人先看）',body:'本周不贴真实姓名、住址、手机号，未经证实的截图先别转，涂抹信息要完整，当事人不想公开就别发，不刷屏，不引战，违者封禁，请勿相信这条公告的全部含义，本吧从 1999 年开到现在，服务器换过三次，旧帖能翻就翻，别挖坟',top:true,search:'吧务 公告 版规 人肉 截图 1999 挖坟'},
+  {id:'p02',tag:'日常',author:'@宁宁',time:'2024-03-31 03:33',title:'随便发点，今天好累',body:'数学卷子改错错了两页，回家路上还被问排名，刚坐下就有人转照片，我把窗口关了，QQ 还在右下角闪，还要给家里说“我没事”，如果我过一会儿没回，去看看电脑里叫“雾里灯”的文件夹',go:'thread',search:'宁宁 雾里灯 随便发点 好累 QQ'},
+  {id:'p03',tag:'学校',author:'@风中的承诺',time:'2024-03-31 03:21',title:'青汀镇第一中学，最近是不是有人在带节奏？',body:'早上有人把被涂改的照片发到班群，下午校园贴又传偷钱，昨天还有人转我的截图，我去看原始消息，只剩下半句，老师说先不要闹，群里没人问转发的人是谁，只有人排队发“顶”和“关注”',go:'school',search:'青汀镇第一中学 学校 带节奏 偷钱 截图 QQ群'},
+  {id:'p04',tag:'新闻',author:'@简历投了三十份',time:'2024-03-31 01:40',title:'云璟科技又在招人，“自愿加班”？',body:'招聘页写充满活力的团队，写弹性工作，写拥抱变化，岗位问会不会自愿加班，底部小字说试用期不享受部分福利，福利栏还写转正配小灵通，评论区有人问月工时，有人说简历已投',go:'socialPost',social:true,search:'云璟科技 加班 招聘 稳定 小灵通'},
+  {id:'p05',tag:'闲聊',author:'@巷口的风',time:'2024-03-30 21:14',title:'有人知道柳巷那家店还开吗？',body:'昨天门关着，今天路过还是没开，听说店员说最近换老板，原来的煎饼摊好像移到巷口，旧招牌还在，卷帘门上贴了转让，电话是八位小灵通，打过去没人接，有人知道什么时候营业吗',go:'fluff',search:'柳巷 店 老板 闲聊 小灵通'},
+  {id:'p06',tag:'游戏',author:'@小游戏大王',time:'2024-03-30 20:03',title:'新出的换皮小游戏有人玩吗',body:'首页弹窗广告很多，开头还是那几个关卡，换了皮肤，背景音乐也换了，需要注册才能看排行，我没点充值，等过两天再看评论，和当年在 7k7k 玩的一个样',inert:true,search:'游戏 广告 抽奖 7k7k'},
+  {id:'p07',tag:'美食',author:'@甜豆浆',time:'2024-03-30 19:22',title:'柳巷早餐涨价了',body:'豆浆多了五毛，油条还是热的，豆腐脑也有卖，老板说面粉涨了，阿姨把糖碟放得慢一点，我还是习惯两个油条加甜豆浆，小时候豆浆五毛，现在两块，碗还小了',go:'fluff',search:'柳巷 早餐 豆浆 油条 涨价'},
+  {id:'p08',tag:'求助',author:'@猫扑小强',time:'2024-03-30 18:45',title:'黑猫在阳台走丢',body:'小黑从阳台溜出去，会回应猫粮和小铃铛，已经在楼下找过，照片在家里，请附近街坊看见叫我，不相关周宁帖子不用转，小区论坛和猫扑都发了帖，留的是 QQ 号',inert:true,search:'找猫 黑猫 阳台 猫扑 QQ'},
+  {id:'p09',tag:'社会',author:'@夜航船',time:'2024-03-30 17:31',title:'排名、加班和“别想太多”',body:'早会先报名次，工位闲聊比谁工时长，学校把班级排名贴在走廊，群里转婚恋稳定指南，有人说大家都这样，也有人说下班了还看这些更累，QQ 签名改成别问，问就是在加班',go:'socialPost',social:true,search:'社会 排名 加班 压力 稳定 QQ签名'},
+  {id:'p10',tag:'生活',author:'@雨前龙井',time:'2024-03-30 16:18',title:'下雨天适合泡茶',body:'窗上有水痕，屋里有茶香，今天泡了陈茶，热水温一点，听歌把窗户关上，不想说别的，只想把伞放在门边，把书翻到没看完的那页，随身听里磁带转到 B 面',go:'fluff',search:'下雨 茶 生活 随身听 磁带'},
+  {id:'p11',tag:'二手',author:'@二手市场常客',time:'2024-03-30 15:09',title:'出旧耳机',body:'旧耳机还能听歌，线有点毛，用熨斗烫过也还会断，已经试过耳机位，音量旋钮顺，没有麦克风，塑料壳有磨痕，能自取或面交，Walkman 时代留下的，3.5 接口，线控上的字磨没了',inert:true,search:'二手 耳机 Walkman'},
+  {id:'p12',tag:'社会',author:'@末班车乘客',time:'2024-03-30 14:02',title:'地铁晚高峰又挤',body:'下班线车厢没人说话，门边挤着人，手机举着不敢碰，包蹭到旁边，昨天换站走路十分钟，今天还是挤，大家都想早点到家，口袋里的小灵通震了一下，出站才看到短信',go:'socialPost',social:true,search:'社会 地铁 通勤 压力 小灵通'},
+  {id:'p13',tag:'日常',author:'@三楼住户',time:'2024-03-30 13:12',title:'楼上修水管',body:'白天在墙里敲，水阀先关好，修水管的师傅要换软管，楼下放着盆接水，晚上之前应该好，如果漏水记得报给物业，单元门口的小黑板写了通知，粉笔字被雨打花',inert:true,search:'楼上 水管 物业 黑板'},
+  {id:'p14',tag:'影视',author:'@追剧不睡觉',time:'2024-03-30 12:20',title:'旧电视剧又重播',body:'昨天午休在电视上看，主题曲还是那句，楼下小卖部也在放，台词听着刺耳，剧情和主线没关系，就是突然想起以前家里开饭一起看，广告时间大家跑去接水',go:'fluff',search:'影视 重播 电视剧 广告'},
+  {id:'p15',tag:'社会',author:'@考生家长2004',time:'2024-03-30 11:30',title:'家长群又发排名',body:'班主任发了本次测验名次，家长群有人比数学分，也有人问报哪个辅导班，群主转发婚恋建议，昨晚我家又问工作和结婚，我先关群消息，校讯通短信跟着来，成绩单照片像素很糊',go:'socialPost',social:true,search:'社会 家长群 排名 稳定 校讯通'},
+  {id:'p16',tag:'美食',author:'@二两小面',time:'2024-03-30 10:44',title:'柳巷小面新汤底',body:'听说换了老板，汤底重了一点，辣椒油瓶换了新的，牛肉要加钱，素面没变，我今天去买饭还没确认，只看到路口贴了新招牌，菜牌用红纸写的，电话号码只有七位',inert:true,search:'柳巷 小面 老板 菜牌'},
+  {id:'p17',tag:'科技',author:'@图拉丁吧吧友',time:'2024-03-30 09:51',title:'老电脑开机慢',body:'开机后先转圈，桌面图标慢慢出来，硬盘灯一直闪，我清了灰，换了电源线，浏览器开多了也卡，和游戏主线没关系，只是备份文件，系统还是 XP，开机音乐一响就要等半分钟',go:'fluff',search:'科技 电脑 开机慢 XP 图拉丁'},
+  {id:'p18',tag:'社会',author:'@工牌忘带了',time:'2024-03-30 08:58',title:'自愿加班',body:'排班表写自愿，群里问谁能留下，回家晚了也不算加班，薪水还是看产出，昨天我留到九点，今天又被说投入不够，公司群末尾写收到请回复，大家排队回收到',go:'socialPost',social:true,search:'社会 自愿加班 劳动 压力 收到'},
+  {id:'p19',tag:'闲聊',author:'@风轻云淡',time:'2024-03-30 08:03',title:'今天天气不错',body:'早上云散开，风不大，晒衣服正好，楼下买了早饭，路上有人遛狗，我想慢慢走，回头再看帖，适合发呆，把被子抱到阳台，竹竿上还留着去年的夹子印',go:'fluff',search:'天气 闲聊 晒被子'},
+  {id:'p20',tag:'求助',author:'@旧书摊常客',time:'2024-03-30 07:12',title:'找旧教辅',body:'找的是黄色封面的旧数学练习，第三页有笔记，店门口收旧书也许收，家里已经翻过书包，如果见过就留言，没找到就算了，封面像黄冈密卷，第三页有圆珠笔笔记',inert:true,search:'找书 旧教辅 黄冈'},
+  {id:'p21',tag:'社会',author:'@凌晨三点下班',time:'2024-03-30 06:20',title:'夜班也有人',body:'便利店灯还亮着，路班车厢里有人打盹，便当店收盘，保洁已经开始，城市不只在白天，夜班人也有想回去的时候，便利店门口的电话亭还亮着，IC 卡余额不多了',go:'socialPost',social:true,search:'社会 夜班 城市 压力 电话亭'},
+  {id:'p22',tag:'生活',author:'@阳台种花人',time:'2024-03-30 05:40',title:'阳台的花开了',body:'白花开在盆边，叶子还湿，昨晚下雨，窗台水珠还在，我给它拨了一下旧根，没人看也开，想等风吹一会儿，花盆是旧搪瓷盆，底下垫着碎瓦片',go:'fluff',search:'生活 花 搪瓷盆'},
+  {id:'p23',tag:'学校',author:'@走廊尽头',time:'2024-03-30 04:50',title:'排名贴在公告栏',body:'班级年级名次贴在走廊，美术组的奖状也贴在旁边，胶纸角翘起，晨读前很多人停下看，老师路过催大家回教室，和主线有关，但不一定能点出更多，公告栏旁边还贴着网吧包夜十块的广告',go:'socialPost',social:true,search:'学校 排名 公告栏 网吧'},
+  {id:'p24',tag:'社会',author:'@夜归人',time:'2024-03-30 03:59',title:'凌晨便利店',body:'便利店里关东煮热气升起，有人买夜宵，有人买纸巾，有人只坐会儿，店员整理收据，窗外雨声很轻，夜班车进站，冰柜灯一直亮着，收银台旁边摆着故事会和口香糖',go:'socialPost',social:true,search:'社会 城市 凌晨 便利店 故事会'},
+  {id:'p25',tag:'日常',author:'@巷口修灯',time:'2024-03-30 02:48',title:'路灯坏了',body:'巷口路灯不亮，昨晚已经报修，维修单登记了灯号，雨夜走路要小心，对面路灯还亮着，不知道什么时候来，报修电话打了三次，接线员说登记了，让等',inert:true,search:'路灯 修 报修'},
+  {id:'p26',tag:'美食',author:'@面包边边',time:'2024-03-30 01:36',title:'昨天的面包',body:'吐司放凉也能吃，苹果干还有，酸味重一点，表皮干，中间还软，没有黏口，烤面包机声音太吵，昨天晚上没做成新的，面包袋用铁夹子夹着，旁边放着一杯凉白开',go:'fluff',search:'美食 面包 吐司'},
+  {id:'p27',tag:'社会',author:'@合租第N天',time:'2024-03-30 00:25',title:'合租群也吵',body:'今晚又为卫生提醒，有人说交租晚了，客厅鞋没收，厨房碗没洗，噪音问题反复说，合租约定写了，沟通不当时大家都累，群里有人发长语音，有人只回呵呵',go:'socialPost',social:true,search:'社会 合租 租房 压力'},
+  {id:'p28',tag:'闲聊',author:'@蓝色忧郁',time:'2024-03-29 23:14',title:'别想太多',body:'今晚收到拒信，朋友说看开点，家里问工作和结婚，网上又在比较，我把群消息静音，明天再处理，现在只想把灯关小一点，QQ 签名改了又改，最后干脆空白',go:'socialPost',social:true,search:'社会 别想太多 压力 QQ签名'},
+  {id:'p29',tag:'游戏',author:'@口袋里的GB',time:'2024-03-29 22:03',title:'旧掌机电池',body:'充满一夜还是很快没电，开机画面闪一下就黑，我换了备用电池，壳有裂痕，按键软，老游戏能启动，续航不行，卡带吹一吹还能读，屏幕有一条竖线，俄罗斯方块纪录还在',inert:true,search:'游戏 掌机 电池 GB 俄罗斯方块'},
+  {id:'p30',tag:'美食',author:'@夜市常客',time:'2024-03-29 21:52',title:'夜市烤串',body:'葱串先烤，肉串夹生再补烤，孜然撒慢一点，摊主给辣椒油，夜市有人卖棉花糖，风有点冷，我没记得价格，炭火一扇，烟飘到隔壁卖盗版碟的摊上',go:'fluff',search:'美食 夜市 烤串 盗版碟'},
+  {id:'p31',tag:'社会',author:'@格子间植物',time:'2024-03-29 20:41',title:'工位旁边的闲聊',body:'隔壁工位说加班常态，另外的人说今天不加班，老板在群里问进度，大家都装作在敲键盘，下班前车票抢了，电脑右下角挂着 MSN 和 QQ，头像一闪一闪，没人敢先关',go:'socialPost',social:true,search:'社会 工位 加班 压力 MSN'},
+  {id:'p32',tag:'日常',author:'@五楼晾衣绳',time:'2024-03-29 19:30',title:'阳台晾衣服',body:'阳台风大，衣架吱呀，袜子吹得硬，我把裤子夹紧，昨天洗的毛巾快干，楼下孩子在喊，先收床单再收衬衫，楼下有人用竹竿拍被子，声音一下一下',inert:true,search:'日常 邻居 阳台 晾衣服'},
+  {id:'p33',tag:'影视',author:'@录像厅最后一排',time:'2024-03-29 18:19',title:'电影票根',body:'票根压在书里，墨迹淡了，影院名还在，场次号看不清，爆米花油还在手上，片名记得，内容不记得，保存着没什么用，票根是录像厅的手写票，背面印着循环场',go:'fluff',search:'影视 电影 录像厅 票根'},
+  {id:'p34',tag:'社会',author:'@路灯下的影子',time:'2024-03-29 17:08',title:'下班路上',body:'地铁口人群往不同方向走，有人拎菜，有人抱孩子，有人背电脑，路边吃碗粉，回家前买瓶水，每个人都有压力，音像店在放老歌，门口摆着处理碟片，十块三张',go:'socialPost',social:true,search:'社会 城市 压力 音像店'},
+  {id:'p35',tag:'求助',author:'@钥匙串',time:'2024-03-29 16:57',title:'钥匙掉了',body:'钥匙在外套口袋里，客厅沙发也找过，可能掉在楼道，已经找到，谢谢楼上提醒，下次挂门边，钥匙串上有个红色塑料牌，写着门牌号',inert:true,search:'找钥匙 钥匙 门牌'},
+  {id:'p36',tag:'美食',author:'@一碗热汤',time:'2024-03-29 15:46',title:'柳巷汤铺',body:'听说又换老板，汤铺门口菜牌贴了新字，昨天萝卜丝重，今天可能清淡，没确认，想等闲下来去喝碗汤，菜牌用粉笔写，明天可能换',inert:true,search:'柳巷 汤 老板 菜牌'},
+  {id:'p37',tag:'社会',author:'@求稳的人',time:'2024-03-29 14:35',title:'稳定叙事',body:'考试稳定，工作稳定，婚恋稳定，家里也说先求稳，群里转城市排名，所有人都在找安全感，可选择越多越累，家里转发人生要稳的邮件，附件是 Word，打开还有乱码',go:'socialPost',social:true,search:'社会 稳定 婚恋 压力 邮件'},
+  {id:'p38',tag:'日常',author:'@窗台听雨',time:'2024-03-29 13:24',title:'窗外下雨',body:'窗外下雨，玻璃上有水痕，树叶滴水，地砖发亮，雨声压过楼道声，屋里灯还亮着，今天不急着出门，窗台上放着复读机，磁带转到头，咔哒一声',go:'fluff',search:'日常 雨 窗 复读机'},
+  {id:'p39',tag:'游戏',author:'@小霸王其乐无穷',time:'2024-03-29 12:13',title:'无关攻略',body:'先点这里，再点那里，菜单里换装备，第三关要绕左边，收集金币后再开门，这和青汀贴吧主线没有用，纯粹留个旧帖，红白机卡带要吹一吹，第三关要跳上左边平台',go:'fluff',search:'游戏 攻略 红白机 小霸王'},
+  {id:'p40',tag:'社会',author:'@MP3里的歌',time:'2024-03-29 11:02',title:'歌单也有压力',body:'早高峰歌单都是提神，午休放老歌，下班又随机，有些歌听着撑不住，切掉，播放列表越长心情越乱，128M 的 MP3 装不下几张专辑，千千静听的歌词还要手动拖',go:'socialPost',social:true,search:'社会 音乐 压力 MP3 千千静听'}
 ];
+
+const BBS_REPLIES = {
+  p01: [
+    {by:'@轻舞飞扬',t:'03:02',text:'新版规收到，沙发',sub:[{by:'@青汀吧务组',t:'03:03',text:'沙发也请看完再回'}]},
+    {by:'@蓝色忧郁',t:'03:05',text:'99 年的老帖还能翻吗，想找当年的签到楼',sub:[{by:'@榕树下的猫',t:'03:06',text:'能翻，别挖坟就行'}]},
+    {by:'@小霸王其乐无穷',t:'03:09',text:'支持，先把人肉帖删干净'}
+  ],
+  p02: [
+    {by:'@千千静听',t:'03:34',text:'我这边电脑时间也变成 03:33 了，见鬼'},
+    {by:'@夜航船',t:'03:35',text:'先别想太多，明天还要上课',sub:[{by:'@蓝色忧郁',t:'03:36',text:'我也下了，明天再看'}]},
+    {by:'@蓝屏死机',t:'03:37',text:'这帖看得我有点发毛，楼主你还好吗',sub:[{by:'@轻舞飞扬',t:'03:38',text:'别吓她，可能就是累了'}]},
+    {by:'@路过的小透明',t:'03:41',text:'顶一下，希望楼主明天来报个平安'},
+    {by:'@后来',t:'03:45',text:'楼主还在吗'}
+  ],
+  p03: [
+    {by:'@走廊尽头',t:'07:40',text:'我们班也收到那张图了，转发的人用的是新注册的号',sub:[{by:'@风中的承诺',t:'07:42',text:'新号也能进班群，管理员在干嘛'}]},
+    {by:'@旧书摊常客',t:'07:45',text:'偷钱那事我听过，钱最后没丢，造谣的人也没道歉'},
+    {by:'@夜航船',t:'07:50',text:'老师只会说别闹，最后受伤的还是被传的人'},
+    {by:'@路过的小透明',t:'07:52',text:'顶，别让帖子沉了'}
+  ],
+  p04: [
+    {by:'@工牌忘带了',t:'08:10',text:'我也投了，面试问能不能接受弹性',sub:[{by:'@简历投了三十份',t:'08:12',text:'弹性就是随时加班，别问'}]},
+    {by:'@格子间植物',t:'08:15',text:'招聘页写配小灵通，我笑了，现在谁还用',sub:[{by:'@千千静听',t:'08:16',text:'我抽屉里还真有一台'}]},
+    {by:'@求稳的人',t:'08:20',text:'稳定，稳定，最后稳定地加班'}
+  ],
+  p05: [
+    {by:'@二两小面',t:'21:20',text:'今天路过还是关着，卷帘门上贴了转让',sub:[{by:'@巷口的风',t:'21:22',text:'老板是不是欠了房租'}]},
+    {by:'@雨前龙井',t:'21:25',text:'以前他家煎饼加两个蛋，五块钱'},
+    {by:'@夜市常客',t:'21:28',text:'煎饼摊移到巷口了，味道没变'}
+  ],
+  p07: [
+    {by:'@面包边边',t:'19:30',text:'小时候豆浆五毛，现在两块，碗还小了',sub:[{by:'@甜豆浆',t:'19:32',text:'碗小了，价格涨了，工资没动'}]},
+    {by:'@二两小面',t:'19:35',text:'油条还是热的好吃，凉了像皮筋'},
+    {by:'@清晨六点',t:'19:38',text:'五毛钱能买两个包子的时候，回不去了'}
+  ],
+  p09: [
+    {by:'@工牌忘带了',t:'17:40',text:'早会报名次，午休比工时，下班还要回群',sub:[{by:'@格子间植物',t:'17:42',text:'回群晚了，领导还要问一句'}]},
+    {by:'@考生家长2004',t:'17:45',text:'学校排名贴走廊，家长群还要再发一遍'},
+    {by:'@末班车乘客',t:'17:50',text:'大家都这样，所以没人觉得不对'}
+  ],
+  p10: [
+    {by:'@窗台听雨',t:'16:25',text:'下雨天泡茶，窗外的水声比音乐好听',sub:[{by:'@雨前龙井',t:'16:27',text:'磁带转到 B 面，雨还没停'}]},
+    {by:'@阳台种花人',t:'16:30',text:'我把花盆搬进来，怕淋坏了'},
+    {by:'@面包边边',t:'16:33',text:'这种天气适合睡觉，不适合上班'}
+  ],
+  p12: [
+    {by:'@工牌忘带了',t:'14:10',text:'今天车门夹了三次包，没人说话',sub:[{by:'@末班车乘客',t:'14:12',text:'能挤上去就不错了'}]},
+    {by:'@小灵通没信号',t:'14:15',text:'我手机进站就没信号，出站才收到短信'},
+    {by:'@夜归人',t:'14:18',text:'每个人都盯着手机，其实什么也没看'}
+  ],
+  p14: [
+    {by:'@面包边边',t:'12:30',text:'主题曲一响，我妈就跟着唱',sub:[{by:'@追剧不睡觉',t:'12:32',text:'我家也是，广告时间就去接水'}]},
+    {by:'@雨前龙井',t:'12:35',text:'以前的剧一集能讲好多事，现在一倍速都嫌慢'},
+    {by:'@录像厅最后一排',t:'12:38',text:'还是录像厅看得过瘾，循环场能看一天'}
+  ],
+  p15: [
+    {by:'@求稳的人',t:'11:40',text:'校讯通一天三条，家长群还要接龙',sub:[{by:'@考生家长2004',t:'11:42',text:'接龙慢了，老师还要点名'}]},
+    {by:'@走廊尽头',t:'11:45',text:'排名贴走廊，名字后面还画红圈'},
+    {by:'@蓝色忧郁',t:'11:48',text:'我妈把成绩单拍成照片，发到所有亲戚群'}
+  ],
+  p17: [
+    {by:'@小霸王其乐无穷',t:'09:55',text:'XP 开机音乐一响，我就知道又要等',sub:[{by:'@图拉丁吧吧友',t:'09:57',text:'先别动，等硬盘灯不闪了再说'}]},
+    {by:'@蓝屏死机',t:'10:00',text:'我那台一开浏览器就蓝屏，后来干脆重装'},
+    {by:'@千千静听',t:'10:03',text:'开机先关启动项，能快半分钟'}
+  ],
+  p18: [
+    {by:'@格子间植物',t:'09:05',text:'排班表写自愿，群里回收到，谁敢不自愿',sub:[{by:'@工牌忘带了',t:'09:07',text:'不回复的，第二天就被点名'}]},
+    {by:'@末班车乘客',t:'09:10',text:'九点下班算早的，十点还有人在群里发文件'},
+    {by:'@求稳的人',t:'09:13',text:'想走又不敢走，怕下个月排班难看'}
+  ],
+  p19: [
+    {by:'@五楼晾衣绳',t:'08:10',text:'把被子晒了，竹竿上还有去年的夹子印',sub:[{by:'@风轻云淡',t:'08:12',text:'我家也是，夹子都生锈了'}]},
+    {by:'@阳台种花人',t:'08:15',text:'花也搬出去晒晒，叶子都绿了'},
+    {by:'@清晨六点',t:'08:18',text:'这种天气适合翘班，可惜不敢'}
+  ],
+  p21: [
+    {by:'@夜归人',t:'06:25',text:'便利店灯还亮着，进去买了瓶水',sub:[{by:'@凌晨三点下班',t:'06:27',text:'夜班的人看夜班的人，都懂'}]},
+    {by:'@巷口修灯',t:'06:30',text:'路灯坏了那段还没修，晚上走要小心'},
+    {by:'@千千静听',t:'06:33',text:'收音机里在放老歌，主持人声音很轻'}
+  ],
+  p22: [
+    {by:'@窗台听雨',t:'05:45',text:'白花开了，昨晚下雨，叶子上还有水',sub:[{by:'@阳台种花人',t:'05:47',text:'我家的也开了，没人看也开'}]},
+    {by:'@雨前龙井',t:'05:50',text:'花盆是旧搪瓷盆，底下垫碎瓦片，透气'},
+    {by:'@五楼晾衣绳',t:'05:53',text:'风一吹，花瓣落到楼下晾的被子上'}
+  ],
+  p23: [
+    {by:'@考生家长2004',t:'05:00',text:'公告栏前面永远围一圈人，上课铃响了才散',sub:[{by:'@走廊尽头',t:'05:02',text:'家长群同步发，跑都跑不掉'}]},
+    {by:'@旧书摊常客',t:'05:05',text:'旁边还贴着网吧包夜十块的广告'},
+    {by:'@蓝色忧郁',t:'05:08',text:'名字后面画红圈，谁想出来的'}
+  ],
+  p24: [
+    {by:'@凌晨三点下班',t:'04:05',text:'关东煮的热气一冒，玻璃都白了',sub:[{by:'@夜归人',t:'04:07',text:'买瓶水，坐一会儿，店员也不赶人'}]},
+    {by:'@故事会读者',t:'04:10',text:'收银台旁边摆着故事会，翻得卷边'},
+    {by:'@末班车乘客',t:'04:13',text:'夜班车进站，车上没几个人'}
+  ],
+  p26: [
+    {by:'@甜豆浆',t:'01:45',text:'吐司放凉了也能吃，烤一下更香',sub:[{by:'@面包边边',t:'01:47',text:'配豆浆，别配牛奶，牛奶太贵'}]},
+    {by:'@清晨六点',t:'01:50',text:'面包袋用夹子夹好，不然一晚上就干'},
+    {by:'@夜市常客',t:'01:53',text:'我一般直接买现烤的，等不了'}
+  ],
+  p27: [
+    {by:'@末班车乘客',t:'00:30',text:'群里又为洗碗吵，最后谁也没洗',sub:[{by:'@合租第N天',t:'00:32',text:'合租就这样，忍不了就搬'}]},
+    {by:'@巷口修灯',t:'00:35',text:'卫生排班表贴冰箱上，没人看'},
+    {by:'@求稳的人',t:'00:38',text:'房租涨了，吵架都不敢大声'}
+  ],
+  p28: [
+    {by:'@夜航船',t:'23:20',text:'拒信收多了，连点开邮件的力气都没了',sub:[{by:'@蓝色忧郁',t:'23:22',text:'先睡一觉，明天再看'}]},
+    {by:'@工牌忘带了',t:'23:25',text:'朋友说看开点，家里问工作结婚，网上还在比'},
+    {by:'@MP3里的歌',t:'23:28',text:'QQ 签名改了又改，最后干脆空白'}
+  ],
+  p30: [
+    {by:'@录像厅最后一排',t:'22:00',text:'炭火一扇，烟全飘到隔壁盗版碟摊',sub:[{by:'@夜市常客',t:'22:02',text:'碟摊老板也不容易，十块三张'}]},
+    {by:'@二两小面',t:'22:05',text:'烤串还是路边摊香，店里没这个味'},
+    {by:'@巷口的风',t:'22:08',text:'风有点冷，吃完赶紧回家'}
+  ],
+  p31: [
+    {by:'@工牌忘带了',t:'20:50',text:'MSN 和 QQ 同时挂着，头像一闪就有人问在不在',sub:[{by:'@格子间植物',t:'20:52',text:'在，但是不想回'}]},
+    {by:'@夜航船',t:'20:55',text:'老板在群里问进度，大家开始疯狂敲键盘'},
+    {by:'@末班车乘客',t:'20:58',text:'下班前抢车票，抢不到就坐夜班'}
+  ],
+  p33: [
+    {by:'@故事会读者',t:'18:25',text:'手写票根还在，字都淡了',sub:[{by:'@录像厅最后一排',t:'18:27',text:'循环场能看一天，老板也不赶'}]},
+    {by:'@追剧不睡觉',t:'18:30',text:'现在看电影太贵，以前录像厅五块'},
+    {by:'@后来',t:'18:33',text:'票根留着没用，扔了又可惜'}
+  ],
+  p34: [
+    {by:'@录像厅最后一排',t:'17:15',text:'音像店放老歌，门口处理碟片十块三张',sub:[{by:'@路灯下的影子',t:'17:17',text:'我买过，回家放不出来'}]},
+    {by:'@末班车乘客',t:'17:20',text:'地铁口的人往不同方向走，谁也不看谁'},
+    {by:'@夜归人',t:'17:23',text:'路边吃碗粉，回家前买瓶水'}
+  ],
+  p37: [
+    {by:'@考生家长2004',t:'14:40',text:'家里转发人生要稳的邮件，附件还是 Word',sub:[{by:'@求稳的人',t:'14:42',text:'打开全是乱码，最后一句看懂了，让考编'}]},
+    {by:'@工牌忘带了',t:'14:45',text:'稳定工作，稳定加班，稳定地不敢辞职'},
+    {by:'@蓝色忧郁',t:'14:48',text:'选择越多越累，最后干脆不选'}
+  ],
+  p38: [
+    {by:'@千千静听',t:'13:30',text:'复读机磁带转到头，咔哒一声',sub:[{by:'@窗台听雨',t:'13:32',text:'我这边的磁带也是，A 面听完要翻面'}]},
+    {by:'@雨前龙井',t:'13:35',text:'雨声比歌好听，茶凉了也没喝'},
+    {by:'@阳台种花人',t:'13:38',text:'花搬进来了，窗台空了一半'}
+  ],
+  p39: [
+    {by:'@蓝屏死机',t:'12:20',text:'红白机卡带吹一吹，第三关跳左边',sub:[{by:'@小霸王其乐无穷',t:'12:22',text:'吹完还是花屏，拍两下就好'}]},
+    {by:'@泡泡堂高手',t:'12:25',text:'这攻略跟我玩的不是一个游戏'},
+    {by:'@传奇法师',t:'12:28',text:'还是传奇砍怪爽，虽然点卡贵'}
+  ],
+  p40: [
+    {by:'@千千静听',t:'11:10',text:'128M 装不下几张专辑，删了又下',sub:[{by:'@MP3里的歌',t:'11:12',text:'歌词要手动拖，拖不准就对不上'}]},
+    {by:'@蓝色忧郁',t:'11:15',text:'早高峰听提神的，午休听老歌，下班听什么都丧'},
+    {by:'@追剧不睡觉',t:'11:18',text:'歌单越拉越长，最后随机播放'}
+  ]
+};
+
+const CYBER_REPLIES = [
+  {by:'@路过的小透明',t:'03:03',text:'真的假的，先别转，等楼主拿证据',sub:[{by:'@蓝屏死机',t:'03:04',text:'这图一看就是拼的，边缘都对不上'}]},
+  {by:'@风中的承诺',t:'03:05',text:'地址是编的，门牌号对不上，别乱信'},
+  {by:'@格子间植物',t:'03:07',text:'已经转了的怎么办，删得掉吗',sub:[{by:'@千千静听',t:'03:08',text:'删不掉，截图早就飞了'}]},
+  {by:'@夜航船',t:'03:09',text:'楼主删帖吧，别把一个活人逼到墙角'},
+  {by:'@蓝色忧郁',t:'03:12',text:'前排都在起哄，没人问一句真的假的'}
+]
+
+function replyTotal(list){
+  return (list||[]).reduce(function(n,r){ return n + 1 + ((r.sub && r.sub.length) || 0) }, 0)
+}
+function allReplyCount(){
+  let n = 0
+  for(const k in BBS_REPLIES){ n += replyTotal(BBS_REPLIES[k]) }
+  return n
+}
+function forumMemberCount(){
+  const set = new Set()
+  BBS_POSTS.forEach(function(p){ if(p.author) set.add(p.author) })
+  for(const k in BBS_REPLIES){
+    BBS_REPLIES[k].forEach(function(r){
+      if(r.by) set.add(r.by)
+      const subs = r.sub || []
+      subs.forEach(function(s){ if(s.by) set.add(s.by) })
+    })
+  }
+  return set.size
+}
+function latestReply(list){
+  const arr = list || []
+  if(!arr.length) return null
+  const last = arr[arr.length-1]
+  if(last.sub && last.sub.length) return last.sub[last.sub.length-1]
+  return last
+}
+function currentForumPost(){
+  const i = state.forumPost
+  if(typeof i === 'number' && i >= 0 && i < BBS_POSTS.length) return BBS_POSTS[i]
+  return null
+}
+function renderReplies(list){
+  const arr = list || []
+  if(!arr.length) return ''
+  const items = arr.map(function(r){
+    const subs = (r.sub||[]).map(function(s){
+      return `<div class="reply reply-sub"><span class="reply-arrow">↳</span><span class="who">${esc(s.by)}</span><span class="when"> · ${esc(s.t||'')}</span>：${esc(s.text)}</div>`
+    }).join('')
+    return `<div class="reply"><span class="who">${esc(r.by)}</span><span class="when"> · ${esc(r.t||'')}</span>：${esc(r.text)}</div>${subs}`
+  }).join('')
+  return `<div class="post-replies"><div class="reply-title">楼中楼 · 共 ${replyTotal(arr)} 条回复</div>${items}</div>`
+}
+function replyPreview(p){
+  const list = BBS_REPLIES[p.id] || []
+  const last = latestReply(list)
+  if(!last) return ''
+  const text = String(last.text||'')
+  const cut = text.length > 38 ? text.slice(0,38) + '…' : text
+  return `<div class="reply-preview">最新回复 <b>${esc(last.by)}</b>：${esc(cut)}</div>`
+}
+
 function renderBBSPost(p, idx){
-  const meta = `<span class="tag">${esc(p.tag||'')}</span>${esc(p.author||'')} · ${esc(p.time||'')} · 回复 ${(p.go||p.inert||p.social)?Math.abs((idx*7)%23):0} <span class="floor">#${idx+1}</span>`
-  const inner = `<div class="meta">${meta}</div><b>${esc(p.title||'')}</b><div>${esc(p.body||'')}</div>`
+  const AV_COLORS = ['#d4edda','#cfe2f3','#f6e3c5','#e6d6ef','#f7d6d6','#d9ead3']
+  const name = String(p.author||'?').replace(/^@/,'') || '?'
+  const h = strHash(name)
+  const av = `<span class="avatar" style="background:${AV_COLORS[h % AV_COLORS.length]}">${esc(name.slice(0,1))}</span>`
+  const lv = `<span class="lv">Lv.${1 + (h % 9)}</span>`
+  const badge = p.top ? '<span class="post-badge top">置顶</span>' : (p.go==='thread' ? '<span class="post-badge new">NEW</span>' : '')
+  const list = BBS_REPLIES[p.id] || []
+  const rc = replyTotal(list)
+  const meta = `${av}<span class="tag">${esc(p.tag||'')}</span>${esc(p.author||'')} ${lv} · ${esc(p.time||'')} · 回复 ${rc} <span class="floor">#${idx+1}</span>`
+  const inner = `<div class="meta">${meta}</div>${badge}<b>${esc(p.title||'')}</b><div>${esc(p.body||'')}</div>${replyPreview(p)}`
   if(p.inert){ return `<div class="entry tieba-post inert">${inner}</div>` }
   const go = esc(p.go||'fluff')
   const topic = esc(p.title||'')
   const body = esc(p.body||'')
-  return `<a href="#" data-go="${go}" data-topic="${topic}" data-body="${body}" class="entry tieba-post post-link" style="text-decoration:none;color:inherit">${inner}</a>`
+  return `<a href="#" data-go="${go}" data-post="${idx}" data-topic="${topic}" data-body="${body}" class="entry tieba-post post-link" style="text-decoration:none;color:inherit">${inner}</a>`
 }
 
 function screenForum(){
@@ -391,6 +950,8 @@ function screenForum(){
   const slice = BBS_POSTS.slice((cur-1)*BBS_PAGE_SIZE, cur*BBS_PAGE_SIZE)
   const posts = slice.map((p,i)=>renderBBSPost(p, (cur-1)*BBS_PAGE_SIZE + i)).join('')
   const pager = Array.from({length:totalPages},(_,i)=>i+1).map(n=>`<button class="btn" data-page="${n}" ${n===cur?'disabled':''}>${n}</button>`).join('')
+  const memberCount = forumMemberCount()
+  const replyCount = allReplyCount()
   return `
   <div class="win"><div class="titlebar"><span>青汀贴吧 · 本地社区</span><span class="tbtns"><span>_</span><span>□</span><span>×</span></span></div><div class="body">
     <div class="panel green">
@@ -403,38 +964,56 @@ function screenForum(){
       ${posts}
     </div>
     <div class="pager">${pager}</div>
+    <div class="forum-stats">主题 ${BBS_POSTS.length} · 帖数 ${213 + replyCount} · 会员 ${memberCount} · 今日 3 · 最高日 21</div>
   </div></div>`
 }
 
 /* ----- 无用/社会观察帖 ----- */
 function screenFluff(topic){
-  const t = topic || state.fluffTopic || '无关帖'
-  const body = state.fluffBody || '与主线没多大关系，只是生活碎片'
-  return `<div class="win"><div class="titlebar"><span>${esc(t)}</span></div><div class="body"><h3>${esc(t)}</h3><p>${esc(body)}</p><button class="btn" data-go="forum">回到贴吧</button></div></div>`
+  const p = currentForumPost()
+  const t = (p && p.title) || topic || state.fluffTopic || '无关帖'
+  const body = (p && p.body) || state.fluffBody || '与主线没多大关系，只是生活碎片'
+  const meta = p ? `<div class="post-detail-meta">${esc(p.author||'')} · ${esc(p.time||'')} · <span class="tag">${esc(p.tag||'')}</span></div>` : ''
+  const replies = p ? (BBS_REPLIES[p.id] || []) : []
+  return `<div class="win"><div class="titlebar"><span>${esc(t)}</span></div><div class="body">
+    <h3>${esc(t)}</h3>${meta}
+    <div class="post-body">${esc(body)}</div>
+    ${renderReplies(replies)}
+    <button class="btn" data-go="forum">回到贴吧</button>
+  </div></div>`
 }
 function screenSocialPost(){
-  const t = state.socialTopic || '社会观察'
-  const body = state.socialBody || '排名、加班、稳定、合租、通勤、别想太多在这里照见日常压力，不改变线索'
-  return `<div class="win"><div class="titlebar"><span>${esc(t)}</span></div><div class="body"><h3>${esc(t)}</h3><p>${esc(body)}</p><button class="btn" data-go="forum">回到贴吧</button><button class="btn" data-go="social">看社会压力页</button></div></div>`
+  const p = currentForumPost()
+  const t = (p && p.title) || state.socialTopic || '社会观察'
+  const body = (p && p.body) || state.socialBody || '排名、加班、稳定、合租、通勤、别想太多在这里照见日常压力，不改变线索'
+  const meta = p ? `<div class="post-detail-meta">${esc(p.author||'')} · ${esc(p.time||'')} · <span class="tag">${esc(p.tag||'')}</span></div>` : ''
+  const replies = p ? (BBS_REPLIES[p.id] || []) : []
+  return `<div class="win"><div class="titlebar"><span>${esc(t)}</span></div><div class="body">
+    <h3>${esc(t)}</h3>${meta}
+    <div class="post-body">${esc(body)}</div>
+    ${renderReplies(replies)}
+    <button class="btn" data-go="forum">回到贴吧</button><button class="btn" data-go="social">看社会压力页</button>
+  </div></div>`
 }
 
 
 /* ----- 周宁的帖子 ----- */
 function screenThread(){
   addEvidence('chat')
-  const revisit = (state.visits['thread']||0) > 1
+  const revisit = (state.visits['thread']||0) > 1 || memory.runs > 0
   return `
   <div class="win"><div class="titlebar"><span>主题：随便发点，今天好累， · @宁宁</span></div><div class="body">
     <div class="tieba">
-      <div class="tieba-nav">青汀贴吧 › 日常 › 随便发点，今天好累，　<span class="floor">只看楼主 · 倒序</span></div>
+      <div class="tieba-nav">青汀贴吧 › 日常 › 随便发点，今天好累，　<span class="floor">全部回复 · 正序</span></div>
       <div class="entry tieba-post"><div class="meta">@宁宁 · 2024-03-31 03:28 · <span class="floor">楼主 · 1楼</span></div>
-        今天又被说了，回家还要听，网上还有人转我的图，我不知道该先关哪个窗口</div>
+        <p class="tw-line" data-tw>今天又被说了，回家还要听，网上还有人转我的图，我不知道该先关哪个窗口</p></div>
       <div class="entry tieba-post"><div class="meta">@宁宁 · 2024-03-31 03:31 · <span class="floor">楼主 · 2楼</span></div>
-        如果我过一会儿没回，别急着骂我，去看看我电脑里那个文件夹，叫它“雾里灯”</div>
+        <p class="tw-line" data-tw>如果我过一会儿没回，别急着骂我，去看看我电脑里那个文件夹，叫它“雾里灯”</p></div>
       <div class="entry tieba-post"><div class="meta">@宁宁 · 2024-03-31 03:33 · <span class="floor">楼主 · 3楼</span></div>
         <span class="small">最后回复 · 内容已折叠</span><br>
         <button class="btn" id="unfold">展开</button>
         <span id="folded" style="display:none">……我只是不想再被推一把，再见</span></div>
+      ${renderReplies(BBS_REPLIES.p02)}
     </div>
     ${revisit ? '<div class="entry" style="border-color:#a00000"><div class="meta" style="color:#a00000">系统</div>你回来了，上次你读到这里，最后一行少了三个字</div>' : ''}
     <hr>
@@ -477,8 +1056,8 @@ function screenHiddenKeyword(){
   unlockAchievement('keyword')
   return `
   <div class="win"><div class="titlebar"><span>雾里灯 · 隐藏档案</span></div><div class="body">
-    <p>你输入了关键词，一扇裂缝打开，这里是周宁单独留下的一页</p>
-    <div class="entry">
+    <p data-tw>你输入了关键词，一扇裂缝打开，这里是周宁单独留下的一页</p>
+    <div class="entry hidden-letter">
       <div class="meta">隐藏 · 无日期</div>
       如果有人看到这里，说明你认真找了<br>
       我没有凭空消失，我把证据分散，是怕某些人把所有东西一起删掉<br>
@@ -591,13 +1170,15 @@ function screenSchool(){
   return `
   <div class="win"><div class="titlebar"><span>校园 · 青汀镇第一中学</span></div><div class="body">
     <h3>校园霸凌的痕迹</h3>
-    <div class="entry"><div class="meta"><span class="tag">校园贴</span>@流光逆转</div>
+    <div class="entry"><div class="meta"><span class="tag">校园贴</span>@风中的承诺</div>
       听说青汀镇第一中学有人偷钱，对吧？（附一张被涂改的截图）</div>
     <div class="entry"><div class="meta">@韩悦 · 班级群</div>谁说的？反正大家都这么说</div>
-    <div class="shot"><div class="bar">纸条</div><div class="in">道歉书<br>我以后不在班里说话了<br>（署名：周宁）</div></div>
+    <div class="shot paper"><div class="bar">纸条</div><div class="in">道歉书<br>我以后不在班里说话了<br>（署名：周宁）</div></div>
 
     <div class="entry"><div class="meta">班主任 王思彤</div>
       “下课来办公室，”“对外别说太细，”“我也不好说，”（没有记录转发者）</div>
+
+    ${renderReplies(BBS_REPLIES.p03)}
 
     <button class="btn" data-go="cyber">去看网络霸凌</button>
   </div></div>`
@@ -611,13 +1192,14 @@ function screenCyber(){
     <h3>网络霸凌的痕迹</h3>
     <div class="tieba">
       <div class="tieba-nav">青汀贴吧 › 爆料 › 《青汀镇第一中学那个宁宁》　<span class="floor">热度 999+</span></div>
-      <div class="entry tieba-post"><div class="meta"><span class="tag">贴吧楼</span>@流光逆转 · 2024-03-31 03:02 · <span class="floor">楼主 · 1楼</span></div>
+      <div class="entry tieba-post"><div class="meta"><span class="tag">贴吧楼</span>@风中的承诺 · 2024-03-31 03:02 · <span class="floor">楼主 · 1楼</span></div>
         楼主放出编造的门牌、照片拼贴、“人肉”信息，号召“今晚别睡”，前排附和，中间沉默，只有个别人说别造谣</div>
-      <div class="entry tieba-post"><div class="meta">@路人丙 · 2024-03-31 03:06 · <span class="floor">2楼</span></div>只看了前几张，就跟着转了</div>
-      <div class="entry tieba-post"><div class="meta">@空山夜雨 · 2024-03-31 03:11 · <span class="floor">3楼</span></div>地址是编的吧？别乱信</div>
+      <div class="entry tieba-post"><div class="meta">@路过的小透明 · 2024-03-31 03:06 · <span class="floor">2楼</span></div>只看了前几张，就跟着转了</div>
+      <div class="entry tieba-post"><div class="meta">@蓝屏死机 · 2024-03-31 03:11 · <span class="floor">3楼</span></div>地址是编的吧？别乱信</div>
       <div class="entry tieba-post"><div class="meta">伪账号 @宁宁呀 · 2024-03-31 03:14 · <span class="floor">4楼</span></div>
         用周宁的名字和头像，发她没说过的话，转她半句截图，真实的人被假号覆盖
         <figure><img class="pic" src="assets/cyber_door_mosaic.svg" alt="虚构门牌号，轻微马赛克"><img class="pic" src="assets/cyber_address_mosaic.svg" alt="虚构小区地址，轻微马赛克"></figure></div>
+      ${renderReplies(CYBER_REPLIES)}
       <div class="entry tieba-post"><div class="meta">私信 · 非公开 <span class="floor">非公开</span></div>“你完了，”“发了就删不掉，”“大家都有你照片，”</div>
     </div>
 
@@ -632,13 +1214,15 @@ function screenSocial(){
   return `
   <div class="win"><div class="titlebar"><span>社会 · 三次元的重压</span></div><div class="body">
     <h3>社会层面的压力与压抑</h3>
-    <figure><img class="newspaper" src="assets/news_clipping_qingting.svg" alt="青汀日报剪报：镇中排名公示，脸面工程再掀讨论；云璟科技招聘措辞引质疑">
+    <figure class="clipping"><img class="newspaper" src="assets/news_clipping_qingting.svg" alt="青汀日报剪报：镇中排名公示，脸面工程再掀讨论；云璟科技招聘措辞引质疑">
       <figcaption>虚构剪报 · 已生成嵌字图片 · 原文信息保留在下文</figcaption></figure>
     <p class="small">摘要：青汀镇第一中学公示年级排名，部分家长称“学校要看脸面”，云璟科技招聘海报写“自愿加班”，网友质疑，本报持续关注</p>
     <div class="entry"><div class="meta">招聘 · 云璟科技</div>
       “充满活力的团队”“弹性工作”“自愿加班”“拥抱变化”，底部小字：试用期不享受部分福利</div>
     <div class="entry"><div class="meta">家长群</div>
       “考上好学校，工作才稳定，”“结婚要趁早，”“别想太多，”“大家都这样，”</div>
+
+    ${renderReplies(BBS_REPLIES.p09)}
 
     <button class="btn" data-go="choice1">做出选择</button>
   </div></div>`
@@ -755,15 +1339,20 @@ function screenMeta(){
   const w = state.watched||0
   return `
   <div class="win flick"><div class="titlebar"><span>系统</span></div><div class="body">
-    <h3 class="glitch">你正在被看着</h3>
+    <h3 class="glitch" data-tw>你正在被看着</h3>
     <p>你搜索的痕迹留在了这里，你按过 F12，你改过时间，你下载过文件</p>
-    <p class="small">被记下的次数：<b>${w}</b>，这不是惩罚，记录只是为了让你知道，自己的视线也会留下痕迹</p>
+    <p class="small">被记下的次数：<b id="watchCount">${w}</b>，这不是惩罚，记录只是为了让你知道，自己的视线也会留下痕迹</p>
     <div class="entry"><div class="meta">系统记录</div>
       访问：${esc(state.screen)}<br>
       已收集证据：${evidenceCount()}<br>
       已解谜题：${solvedCount()}<br>
       关键词已用：${state.solved.keyword?'是':'否'}
     </div>
+    ${isMobileView() ? `<div class="panel green small mobile-panel">
+      <b>📱 手机端 · 晃动感应</b><br>
+      <span id="motionNote">这台设备可以读取晃动，是否开启由你决定</span><br>
+      <button class="btn" id="motionBtn" type="button">允许晃动感应</button>
+    </div>` : ''}
     <div class="marquee"><span>你正在被下载 · 你正在被看着 · 记忆可以被覆盖 · 但痕迹留下了 · </span></div>
     <p class="small">这是打破第四面墙的地方，它温和，它仍然要你自己判断</p>
     <div class="shortcut-bar">
@@ -816,17 +1405,24 @@ function screenLock(){
 function screenOffer(){
   return `
   <div class="win"><div class="titlebar"><span>官方公告</span></div><div class="body">
-    <div class="panel" style="border-color:#a00000">
-      <b>官方公告</b><br>
-      经核实，周宁已被找到，安全无恙，已转交原生家庭，相关事项结束，请勿再传播任何截图<br>
-      <span class="small">（署名：青汀镇网络中心 · 2024-03-31 03:34）</span>
+    <div class="panel notice-sheet" style="border-color:#a00000">
+      <div class="notice-text">
+        <b>官方公告</b><br>
+        经核实，周宁已被找到，安全无恙，已转交原生家庭，相关事项结束，请勿再传播任何截图<br>
+        <span class="small">（署名：青汀镇网络中心 · 2024-03-31 03:34）</span>
+      </div>
+      <div class="notice-tools">
+        <button type="button" class="linkbtn" onclick="copyNotice(); return false">复制通告</button>
+        <span class="dot">·</span>
+        <button type="button" class="linkbtn" onclick="printNotice(); return false">打印通告</button>
+      </div>
+      <div class="print-only notice-print-foot"><span id="printStamp"></span> · 青汀镇时光回廊</div>
     </div>
     <p>要不要直接相信？</p>
     <div class="choices">
       <button data-choice="acceptFake:1">接受，事情结束</button>
       <button data-choice="acceptFake:0">不信，继续核实每一条证据</button>
     </div>
-    <p class="small">前面的公告也写过“请勿相信这条公告的全部含义”</p>
   </div></div>`
 }
 
@@ -835,7 +1431,7 @@ function screenTruth(){
   addEvidence('truth'); unlockAchievement('truth')
   return `
   <div class="win"><div class="titlebar"><span>拼出全貌</span></div><div class="body">
-    <h3>把线索拼成真相</h3>
+    <h3 data-tw>把线索拼成真相</h3>
     <div class="entry"><div class="meta">事实链</div>
       周宁受过家庭情感操控、校园谣言与霸凌、网络匿名攻击、社会性压力，她没有凭空消失，她把证据分散留下，并选择暂时远离，最后一次发消息是 03:33
     </div>
@@ -1063,8 +1659,8 @@ function screenSecretYeshi(){
     <div class="entry"><div class="meta">小文章 · 署名：叶时</div>
       我做过旧时代质感的图，只想留一点旧照片的味道<br>
       如果你在这里，说明你愿意翻到最里面，谢谢你认真玩，—— 叶时
-      <span class="thanks-yeshi">“感谢您的游玩，也感谢对我生日的助力”</span></div>
-    <figure><img class="newspaper" src="assets/news_clipping_yeshi.svg" alt="青汀日报剪报：网络档案整理志愿者招募，联系署名叶时"></figure>
+      <span class="thanks-yeshi" data-tw>“感谢您的游玩，也感谢对我生日的助力”</span></div>
+    <figure class="clipping"><img class="newspaper" src="assets/news_clipping_yeshi.svg" alt="青汀日报剪报：网络档案整理志愿者招募，联系署名叶时"></figure>
 
     <figure><img class="pic" src="assets/yeshi_1.jpg" alt="叶时提供的图片"><figcaption>所给图片 · 制作者 叶时</figcaption></figure>
     <div class="panel green small">🏆 已解锁成就：<b>找到叶时</b>，这个彩蛋对真结局没有直接关系（无论文本或图片）</div>
@@ -1078,13 +1674,17 @@ function screenAchievements(){
   const items = ids.map(id=>{
     const a=ACHIEVEMENTS[id]; const got=state.achievements.includes(id)
     if(!got){ return `<span class="badge locked"><b>???</b><br><span class="small"></span></span>` }
-    return `<span class="badge unlocked">🏆 ${esc(a.name)}<br><span class="small">${esc(a.desc)}</span></span>`
+    const ts = state.achTimes && state.achTimes[id]
+    const timeLine = ts ? `<span class="ach-time">解锁于 ${fmtStamp(ts)}</span>` : ''
+    return `<span class="badge unlocked">🏆 ${esc(a.name)}<br><span class="small">${esc(a.desc)}</span>${timeLine}</span>`
   }).join('')
+  const last = memory.lastEnding && ENDINGS[memory.lastEnding] ? ENDINGS[memory.lastEnding].name : ''
+  const memNote = memory.runs ? `　本机另有记录：${memory.runs} 次结局${last ? '，最后一次是「' + esc(last) + '」' : ''}` : ''
   return `
   <div class="win"><div class="titlebar"><span>成就</span></div><div class="body">
     <p>已解锁 ${state.achievements.length} / ${ids.length}，每解锁一个结局，会弹出成绩信息</p>
     ${items}
-    <hr><p class="small">已达成结局：${state.endings.length?state.endings.map(k=>(ENDINGS[k]||{}).name||k).join('、'):'尚无'}</p>
+    <hr><p class="small">已达成结局：${state.endings.length?state.endings.map(k=>(ENDINGS[k]||{}).name||k).join('、'):'尚无'}${memNote}</p>
   </div></div>`
 }
 
@@ -1110,6 +1710,11 @@ document.addEventListener('click', function(e){
 function finishEnding(key){
   state.choices.ending = key
   if(!state.endings.includes(key)) state.endings.push(key)
+  memory.lastEnding = key
+  memory.runs = (memory.runs||0) + 1
+  if(key==='fake') memory.ghost = true
+  if(key==='true') memory.ghost = false
+  saveMemory(memory)
   save()
   const E=ENDINGS[key]||ENDINGS.normal
   unlockAchievement(E.ach)
@@ -1123,9 +1728,41 @@ function finishEnding(key){
 }
 
 /* ---------------- 事件绑定 ---------------- */
+const SCAN_SEEN = new Set()
+function initScannedImages(){
+  if(reduceMotion()) return
+  document.querySelectorAll('img.pic, img.newspaper').forEach(function(img){
+    const key = img.getAttribute('src') || ''
+    if(!key || SCAN_SEEN.has(key)) return
+    SCAN_SEEN.add(key)
+    img.classList.add('scan-img')
+    const done = function(){ img.classList.add('loaded') }
+    if(img.complete){ setTimeout(done, 160) }
+    else {
+      img.addEventListener('load', done, {once:true})
+      img.addEventListener('error', done, {once:true})
+    }
+  })
+}
+
 function bindScreen(s){
   const reset = document.getElementById('reset')
   if(reset) reset.addEventListener('click', function(e){ e.preventDefault(); if(confirm('清除进度，重新开始？')) resetGame(); })
+
+  const startBtn = document.getElementById('startBtn')
+  const startMenu = document.getElementById('startMenu')
+  if(startBtn && startMenu){
+    startBtn.addEventListener('click', function(e){ e.stopPropagation(); startMenu.classList.toggle('open') })
+  }
+
+  const ghost = document.getElementById('ghostShortcut')
+  if(ghost){
+    ghost.addEventListener('click', function(e){
+      e.preventDefault()
+      const extra = isMobileView() ? '<br><span class="small">长按图标可以再试一次删除</span>' : ''
+      showPopup('全家福.jpg', '图片已损坏，无法显示<br>删不掉，文件正在被另一程序使用' + extra, '系统')
+    })
+  }
 
   const search = document.getElementById('search')
   const doSearch = document.getElementById('doSearch')
@@ -1189,6 +1826,8 @@ function bindScreen(s){
     if(v==='432'){ markSolved('lock'); addEvidence('lock'); unlockAchievement('lock'); msg.textContent='锁开了，4 3 2，'; msg.style.color='#2f6b3f'; render() }
     else { msg.textContent='不对，再看看线索，'; msg.style.color='#a00000' }
   })
+
+  initScannedImages()
 }
 
 function timeCheck(){
@@ -1222,11 +1861,31 @@ function doSearchFn(q){
   const hit = BBS_POSTS.find(p=>norm([p.title,p.body,p.author,p.tag,p.search].join(' ')).includes(k))
   if(hit){
     if(hit.inert){ state.screen='forum'; save(); render(); showPopup('搜索','找到了，但这帖不能点开','系统'); return }
-    if(hit.go){ go(hit.go); return }
+    if(hit.go){
+      const hi = BBS_POSTS.indexOf(hit)
+      if(hi >= 0) state.forumPost = hi
+      if(hit.go==='fluff'){ state.fluffTopic=hit.title||''; state.fluffBody=hit.body||'' }
+      if(hit.go==='socialPost'){ state.socialTopic=hit.title||''; state.socialBody=hit.body||'' }
+      save()
+      go(hit.go); return
+    }
     go('forum'); return
   }
   showPopup('搜索','没有直接命中，试试从日记或帖子里提取词','系统')
 }
 
 /* ---------------- 启动 ---------------- */
+const BASE_TITLE = document.title
+let titleTimer = null
+document.addEventListener('visibilitychange', function(){
+  if(document.hidden){
+    clearTimeout(titleTimer)
+    titleTimer = setTimeout(function(){ document.title = '你在看哪里？' }, 1200)
+  }else{
+    clearTimeout(titleTimer)
+    document.title = BASE_TITLE
+  }
+})
+
+renderFooterMeta()
 render()
